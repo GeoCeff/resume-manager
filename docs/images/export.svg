@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="620" viewBox="0 0 1080 620" role="img" aria-labelledby="title desc">
+  <title id="title">Export the right saved copy</title>
+  <desc id="desc">Illustration, not a screenshot. Export selects a saved archive, Public or Private contacts, PDF or DOCX, and a synthetic application filename. Public review is confirmed before a copy is exported, without changing Current, history, or the website.</desc>
+  <rect width="1080" height="620" rx="18" fill="#f6f8fa"/>
+  <g font-family="Segoe UI, Arial, sans-serif" fill="#1f2328">
+    <text x="36" y="43" font-size="13" font-weight="600" fill="#0969da">RESUME MANAGER / ILLUSTRATED EXPORT</text>
+    <text x="36" y="86" font-size="32" font-weight="700">Share a copy. Keep your history.</text>
+    <text x="36" y="115" font-size="16" fill="#59636e">Public PDF is the default. You choose the saved version and filename.</text>
+    <rect x="36" y="142" width="605" height="411" rx="10" fill="#ffffff" stroke="#d1d9e0"/>
+    <path d="M46 142H631Q641 142 641 152V183H36V152Q36 142 46 142Z" fill="#eaf2fb"/>
+    <text x="55" y="169" font-size="16" font-weight="600">Resume Manager - Export Resume</text>
+    <text x="55" y="213" font-size="14" fill="#59636e">Export a saved version, not unsaved Word edits.</text>
+    <text x="55" y="244" font-size="14" font-weight="600">Saved version</text>
+    <rect x="55" y="257" width="567" height="34" rx="4" fill="#ffffff" stroke="#8c959f"/>
+    <text x="69" y="279" font-size="14">Latest saved archive (synthetic example)</text>
+    <path d="M600 269L606 276L612 269" fill="none" stroke="#59636e" stroke-width="2"/>
+    <text x="55" y="322" font-size="14" font-weight="600">Contact variant</text>
+    <text x="351" y="322" font-size="14" font-weight="600">File type</text>
+    <rect x="55" y="335" width="271" height="34" rx="4" fill="#ffffff" stroke="#8c959f"/>
+    <rect x="351" y="335" width="271" height="34" rx="4" fill="#ffffff" stroke="#8c959f"/>
+    <text x="69" y="357" font-size="15">Public</text>
+    <text x="365" y="357" font-size="15">PDF</text>
+    <path d="M304 347L310 354L316 347M600 347L606 354L612 347" fill="none" stroke="#59636e" stroke-width="2"/>
+    <text x="55" y="400" font-size="14" font-weight="600">Filename (optional company or role, no extension)</text>
+    <rect x="55" y="413" width="567" height="34" rx="4" fill="#ffffff" stroke="#8c959f"/>
+    <text x="69" y="435" font-size="15">Example Company - Developer</text>
+    <rect x="55" y="471" width="16" height="16" rx="2" fill="#0969da"/>
+    <path d="M59 479L63 483L68 475" fill="none" stroke="#ffffff" stroke-width="2"/>
+    <text x="83" y="484" font-size="14">I will review the public document before sharing</text>
+    <rect x="55" y="509" width="154" height="31" rx="4" fill="#0969da"/>
+    <text x="132" y="530" text-anchor="middle" font-size="14" fill="#ffffff">Export Copy...</text>
+    <text x="678" y="184" font-size="20" font-weight="600">What stays untouched</text>
+    <rect x="678" y="204" width="366" height="50" rx="7" fill="#dafbe1"/>
+    <text x="697" y="235" font-size="16">Current resumes</text>
+    <rect x="678" y="267" width="366" height="50" rx="7" fill="#dafbe1"/>
+    <text x="697" y="298" font-size="16">Every archived version</text>
+    <rect x="678" y="330" width="366" height="50" rx="7" fill="#dafbe1"/>
+    <text x="697" y="361" font-size="16">Settings and website asset</text>
+    <text x="678" y="426" font-size="16" font-weight="600">Privacy checks run first</text>
+    <text x="678" y="456" font-size="15" fill="#59636e">Old versions must pass today's rules.</text>
+    <text x="678" y="479" font-size="15" fill="#59636e">Overwriting a copy needs confirmation.</text>
+    <text x="678" y="521" font-size="14" fill="#9a6700">Images and unknown private details</text>
+    <text x="678" y="543" font-size="14" fill="#9a6700">still need your review.</text>
+    <text x="36" y="585" font-size="13" fill="#59636e">Illustration, not a screenshot. Synthetic archive selection and application filename; simplified layout.</text>
+  </g>
+</svg>

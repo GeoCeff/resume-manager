@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="620" viewBox="0 0 1080 620" role="img" aria-labelledby="title desc">
+  <title id="title">Choose what stays public</title>
+  <desc id="desc">Synthetic illustrated setup, not a screenshot. The selected public fields are public@example.com and Example City. The unchecked personal@example.com stays in the private variant. Both contact lines are previewed before review and saving.</desc>
+  <rect width="1080" height="620" rx="18" fill="#f6f8fa"/>
+  <g font-family="Segoe UI, Arial, sans-serif" fill="#1f2328">
+    <text x="36" y="43" font-size="13" font-weight="600" fill="#0969da">RESUME MANAGER / ILLUSTRATED SETUP</text>
+    <text x="36" y="86" font-size="32" font-weight="700">Choose what stays public.</text>
+    <text x="36" y="115" font-size="16" fill="#59636e">Simple setup first. Technical options only when you need them.</text>
+    <rect x="36" y="142" width="718" height="411" rx="10" fill="#ffffff" stroke="#d1d9e0"/>
+    <path d="M46 142H744Q754 142 754 152V183H36V152Q36 142 46 142Z" fill="#eaf2fb"/>
+    <text x="55" y="169" font-size="16" font-weight="600">Resume Manager - Local Setup</text>
+    <text x="55" y="214" font-size="14">Word resume</text>
+    <rect x="161" y="193" width="345" height="32" rx="4" fill="#ffffff" stroke="#8c959f"/>
+    <text x="174" y="214" font-size="14">example-resume.docx</text>
+    <rect x="518" y="193" width="217" height="32" rx="4" fill="#f6f8fa" stroke="#8c959f"/>
+    <text x="626" y="214" font-size="14" text-anchor="middle">Choose Word resume...</text>
+    <rect x="55" y="239" width="184" height="30" rx="4" fill="#f6f8fa" stroke="#8c959f"/>
+    <text x="147" y="259" font-size="14" text-anchor="middle">Read contact details</text>
+    <text x="55" y="295" font-size="14" fill="#59636e">Check only the details allowed in public. Unchecked details stay private.</text>
+    <rect x="55" y="309" width="680" height="101" rx="5" fill="#ffffff" stroke="#d1d9e0"/>
+    <rect x="69" y="322" width="17" height="17" rx="2" fill="#0969da"/>
+    <path d="M73 330L77 334L83 326" fill="none" stroke="#ffffff" stroke-width="2"/>
+    <text x="98" y="336" font-size="15">public@example.com</text>
+    <rect x="69" y="351" width="17" height="17" rx="2" fill="#ffffff" stroke="#8c959f"/>
+    <text x="98" y="365" font-size="15">personal@example.com</text>
+    <text x="682" y="365" text-anchor="end" font-size="13" fill="#9a6700">private only</text>
+    <rect x="69" y="380" width="17" height="17" rx="2" fill="#0969da"/>
+    <path d="M73 388L77 392L83 384" fill="none" stroke="#ffffff" stroke-width="2"/>
+    <text x="98" y="394" font-size="15">Example City</text>
+    <text x="55" y="437" font-size="13" font-weight="600">PRIVATE</text>
+    <text x="141" y="437" font-size="14">public@example.com | personal@example.com | Example City</text>
+    <text x="55" y="462" font-size="13" font-weight="600">PUBLIC</text>
+    <text x="141" y="462" font-size="14">public@example.com | Example City</text>
+    <rect x="55" y="481" width="16" height="16" rx="2" fill="#0969da"/>
+    <path d="M59 489L63 493L68 485" fill="none" stroke="#ffffff" stroke-width="2"/>
+    <text x="82" y="494" font-size="14">I reviewed the public contact details</text>
+    <rect x="55" y="512" width="160" height="28" rx="4" fill="#f6f8fa" stroke="#8c959f"/>
+    <text x="135" y="531" font-size="14" text-anchor="middle">Advanced settings</text>
+    <rect x="583" y="512" width="152" height="28" rx="4" fill="#0969da"/>
+    <text x="659" y="531" font-size="14" text-anchor="middle" fill="#ffffff">Save and finish</text>
+    <text x="790" y="193" font-size="20" font-weight="600">A deliberate choice</text>
+    <text x="790" y="228" font-size="15" fill="#59636e">Fresh imports start with</text>
+    <text x="790" y="251" font-size="15" fill="#59636e">nothing selected for public.</text>
+    <text x="790" y="303" font-size="16" font-weight="600">Check the previews</text>
+    <text x="790" y="333" font-size="15" fill="#59636e">Both contact lines are</text>
+    <text x="790" y="356" font-size="15" fill="#59636e">visible before you save.</text>
+    <text x="790" y="412" font-size="16" font-weight="600">Keep data separate</text>
+    <text x="790" y="442" font-size="15" fill="#59636e">Settings and documents</text>
+    <text x="790" y="465" font-size="15" fill="#59636e">stay outside the program.</text>
+    <text x="36" y="585" font-size="13" fill="#59636e">Illustration, not a screenshot. Synthetic contacts and filename; simplified layout.</text>
+  </g>
+</svg>

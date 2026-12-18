@@ -4,6 +4,9 @@
 !.gitattributes
 !README.md
 !LICENSE
+!CHANGELOG.md
+!CONTRIBUTING.md
+!SECURITY.md
 !Resume Manager.cmd
 !requirements.txt
 !settings.example.json
@@ -22,3 +25,16 @@ Scripts/*
 .githooks/*
 !.githooks/pre-commit
 !.githooks/pre-push
+!docs/
+docs/*
+!docs/USER_GUIDE.md
+!docs/images/
+docs/images/*
+!docs/images/workflow.svg
+!docs/images/setup.svg
+!docs/images/export.svg
+!.github/
+.github/*
+!.github/ISSUE_TEMPLATE/
+.github/ISSUE_TEMPLATE/*
+!.github/ISSUE_TEMPLATE/bug_report.md

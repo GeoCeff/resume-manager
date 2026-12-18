@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="620" viewBox="0 0 1080 620" role="img" aria-labelledby="title desc">
+  <title id="title">Resume Manager: edit in Word, keep two versions</title>
+  <desc id="desc">Illustration, not a screenshot. Private and public edit controls open Word. A changed save generates and validates a dated archive containing both DOCX and PDF variants before Current DOCX files are updated. Only synthetic labels are used.</desc>
+  <rect width="1080" height="620" rx="18" fill="#f6f8fa"/>
+  <g font-family="Segoe UI, Arial, sans-serif" fill="#1f2328">
+    <text x="36" y="43" font-size="13" font-weight="600" fill="#0969da">RESUME MANAGER / ILLUSTRATED WORKFLOW</text>
+    <text x="36" y="86" font-size="32" font-weight="700">Edit once. Keep both.</text>
+    <text x="36" y="115" font-size="16" fill="#59636e">Your editor is Word. Your version history stays local.</text>
+    <rect x="36" y="142" width="520" height="382" rx="10" fill="#ffffff" stroke="#d1d9e0"/>
+    <path d="M46 142H546Q556 142 556 152V183H36V152Q36 142 46 142Z" fill="#eaf2fb"/>
+    <text x="55" y="169" font-size="16" font-weight="600">Resume Manager</text>
+    <text x="55" y="209" font-size="13" fill="#59636e">Profile: General · simplified view of the shipped controls</text>
+    <rect x="55" y="230" width="228" height="122" rx="7" fill="#f6f8fa" stroke="#d1d9e0"/>
+    <rect x="301" y="230" width="236" height="122" rx="7" fill="#f6f8fa" stroke="#d1d9e0"/>
+    <text x="70" y="254" font-size="15" font-weight="600">Private Resume</text>
+    <text x="316" y="254" font-size="15" font-weight="600">Public Resume</text>
+    <rect x="70" y="269" width="198" height="34" rx="4" fill="#ffffff" stroke="#8c959f"/>
+    <rect x="316" y="269" width="206" height="34" rx="4" fill="#ffffff" stroke="#8c959f"/>
+    <text x="169" y="291" text-anchor="middle" font-size="14">Edit Private Resume</text>
+    <text x="419" y="291" text-anchor="middle" font-size="14">Edit Public Resume</text>
+    <text x="70" y="330" font-size="14" fill="#0969da">Open Private PDF</text>
+    <text x="316" y="330" font-size="14" fill="#0969da">Open Public PDF</text>
+    <text x="55" y="380" font-size="14" fill="#59636e">PDF previews show saved archives, not unsaved edits.</text>
+    <rect x="55" y="400" width="238" height="32" rx="4" fill="#ffffff" stroke="#8c959f"/>
+    <rect x="307" y="400" width="230" height="32" rx="4" fill="#ffffff" stroke="#8c959f"/>
+    <text x="174" y="421" font-size="14" text-anchor="middle">Open Version History</text>
+    <text x="422" y="421" font-size="14" text-anchor="middle">Export Resume</text>
+    <text x="55" y="462" font-size="14" font-weight="600">Status</text>
+    <circle cx="61" cy="487" r="5" fill="#1a7f37"/>
+    <text x="75" y="492" font-size="15">Both versions saved at [time]</text>
+    <rect x="588" y="142" width="456" height="72" rx="10" fill="#ddf4ff" stroke="#b6e3ff"/>
+    <text x="608" y="171" font-size="17" font-weight="600">Word: edit normally, then Ctrl+S</text>
+    <text x="608" y="196" font-size="14" fill="#59636e">Keep the manager open while versions are generated.</text>
+    <path d="M816 218V236M810 230L816 236L822 230" fill="none" stroke="#0969da" stroke-width="2"/>
+    <rect x="588" y="242" width="456" height="68" rx="10" fill="#ffffff" stroke="#d1d9e0"/>
+    <text x="608" y="270" font-size="17" font-weight="600">Generate + validate both variants</text>
+    <text x="608" y="295" font-size="14" fill="#59636e">Shared content; only configured contacts differ.</text>
+    <path d="M816 314V332M810 326L816 332L822 326" fill="none" stroke="#0969da" stroke-width="2"/>
+    <rect x="588" y="338" width="456" height="112" rx="10" fill="#ffffff" stroke="#d1d9e0"/>
+    <text x="608" y="364" font-size="17" font-weight="600">Create a new dated archive</text>
+    <rect x="608" y="378" width="198" height="51" rx="6" fill="#fff8c5"/>
+    <rect x="823" y="378" width="201" height="51" rx="6" fill="#dafbe1"/>
+    <text x="623" y="401" font-size="15" font-weight="600">Private</text>
+    <text x="623" y="420" font-size="13">DOCX + PDF</text>
+    <text x="838" y="401" font-size="15" font-weight="600">Public</text>
+    <text x="838" y="420" font-size="13">DOCX + PDF</text>
+    <path d="M816 454V470M810 464L816 470L822 464" fill="none" stroke="#0969da" stroke-width="2"/>
+    <text x="816" y="493" text-anchor="middle" font-size="16" font-weight="600">Then refresh Current DOCX files</text>
+    <text x="816" y="517" text-anchor="middle" font-size="14" fill="#59636e">Old archives are never overwritten.</text>
+    <path d="M36 551H1044" stroke="#d1d9e0"/>
+    <text x="36" y="578" font-size="13" fill="#59636e">Illustration, not a screenshot. No real resume, contact details, or local machine paths.</text>
+    <text x="36" y="599" font-size="13" fill="#59636e">Repeated unchanged saves and unchanged closes do not create duplicate versions.</text>
+  </g>
+</svg>
