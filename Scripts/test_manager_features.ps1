@@ -56,9 +56,11 @@ function Test-HistoryView {
     function Invoke-ResumePython([string]$Python,[string[]]$Arguments){$Captured.Arguments=$Arguments;return '"Made-up comparison"'}
     function Show-ReadOnlyText($Owner,[string]$Title,[string]$Text){}
     $Third=New-MadeUpName 3; $Second=New-MadeUpName 2 '-2'; $First=New-MadeUpName 1
-    foreach($Folder in @($Third,$Second,$First)){
+    $Fourth=New-MadeUpName 4
+    foreach($Folder in @($Fourth,$Third,$Second,$First)){
         [void][IO.Directory]::CreateDirectory((Join-Path $UpdatesDir $Folder))
         foreach($File in @('made-up-private.docx','made-up-public.docx','made-up-private.pdf','made-up-public.pdf')){
+            if($Folder -eq $Fourth -and $File -eq 'made-up-public.docx'){continue}
             if($Folder -ne $Second -or $File -like '*.docx'){[IO.File]::WriteAllText((Join-Path (Join-Path $UpdatesDir $Folder) $File),'')}
         }
     }
@@ -69,24 +71,36 @@ function Test-HistoryView {
         $Find={param([string]$Wanted) @($All | Where-Object {$_.AccessibleName -eq $Wanted})[0]}
         $ViewList=& $Find 'Archived resume versions'; $ViewSearch=& $Find 'Search date, folder, or label'; $ViewStatus=& $Find 'Status filter'; $ViewSort=& $Find 'Sort order'; $ViewReset=& $Find 'Reset Filters'
         $ViewCount=@($All | Where-Object {$_.Text -like 'Showing *'})[0]; $ViewEmpty=@($All | Where-Object {$_.Text -like 'No versions match*'})[0]
+        $ViewHint=& $Find 'Selection status'
+        $OpenPub=& $Find 'Open Public PDF'; $OpenPriv=& $Find 'Open Private PDF'; $OpenDir=& $Find 'Open Folder'
+        $RestoreBtn=& $Find 'Restore as New Version'; $LabelBtn=& $Find 'Label Version'; $VariantBox=& $Find 'Variant to compare'; $CompareBtn=& $Find 'Compare Two Versions'
         $Listed={@($ViewList.Items | ForEach-Object {Split-Path -Leaf ([string]$_.Tag)}) -join ','}
         $Picked={@($ViewList.SelectedItems | ForEach-Object {Split-Path -Leaf ([string]$_.Tag)}) -join ','}
-        Assert-Test ((& $Listed) -eq "$Third,$Second,$First" -and $ViewCount.Text -eq 'Showing 3 of 3 versions' -and -not (& $Picked)) 'history opens unfiltered with nothing selected'
-        $ViewList.Items[0].Selected=$true; $ViewList.Items[1].Selected=$true
+        Assert-Test ((& $Listed) -eq "$Fourth,$Third,$Second,$First" -and $ViewCount.Text -eq 'Showing 4 of 4 versions' -and -not (& $Picked)) 'history opens unfiltered with nothing selected'
+        Assert-Test (-not $OpenPub.Enabled -and -not $OpenPriv.Enabled -and -not $OpenDir.Enabled -and -not $RestoreBtn.Enabled -and -not $LabelBtn.Enabled -and -not $VariantBox.Enabled -and -not $CompareBtn.Enabled -and $ViewHint.Text -like 'None selected*') 'no selection disables all history actions and shows hint'
+        $ViewList.Items[0].Selected=$true
+        Assert-Test ($OpenPub.Enabled -and $OpenPriv.Enabled -and $OpenDir.Enabled -and $LabelBtn.Enabled -and -not $RestoreBtn.Enabled -and -not $VariantBox.Enabled -and -not $CompareBtn.Enabled -and $ViewHint.Text -like '*public DOCX missing*') 'one row missing public DOCX disables restore while allowing other actions'
+        $ViewList.SelectedItems.Clear(); $ViewList.Items[1].Selected=$true
+        Assert-Test ($OpenPub.Enabled -and $OpenPriv.Enabled -and $OpenDir.Enabled -and $LabelBtn.Enabled -and $RestoreBtn.Enabled -and -not $VariantBox.Enabled -and -not $CompareBtn.Enabled -and $ViewHint.Text -like '1 selected*') 'one eligible row enables single-version actions and restore'
+        $ViewList.Items[2].Selected=$true
+        Assert-Test (-not $OpenPub.Enabled -and -not $OpenPriv.Enabled -and -not $OpenDir.Enabled -and -not $LabelBtn.Enabled -and -not $RestoreBtn.Enabled -and $VariantBox.Enabled -and $CompareBtn.Enabled -and $ViewHint.Text -like '2 selected*') 'two selected rows enable comparison and variant selector only'
+        $ViewList.Items[3].Selected=$true
+        Assert-Test (-not $OpenPub.Enabled -and -not $OpenPriv.Enabled -and -not $OpenDir.Enabled -and -not $LabelBtn.Enabled -and -not $RestoreBtn.Enabled -and -not $VariantBox.Enabled -and -not $CompareBtn.Enabled -and $ViewHint.Text -like '3 selected*') 'three or more selected rows disable all history actions'
+        $ViewList.SelectedItems.Clear(); $ViewList.Items[1].Selected=$true; $ViewList.Items[2].Selected=$true
         $ViewSearch.Text='internship'
-        Assert-Test ((& $Listed) -eq $Third -and (& $Picked) -eq $Third -and $ViewCount.Text -eq 'Showing 1 of 3 versions') 'search keeps the visible selection and updates the count'
+        Assert-Test ((& $Listed) -eq $Third -and (& $Picked) -eq $Third -and $ViewCount.Text -eq 'Showing 1 of 4 versions' -and $RestoreBtn.Enabled -and -not $CompareBtn.Enabled) 'search keeps the visible selection and updates count and actions'
         $ViewReset.PerformClick()
-        Assert-Test ($ViewList.Items.Count -eq 3 -and (& $Picked) -eq $Third -and -not $ViewSearch.Text) 'reset shows every version without restoring a hidden selection'
+        Assert-Test ($ViewList.Items.Count -eq 4 -and (& $Picked) -eq $Third -and -not $ViewSearch.Text) 'reset shows every version without restoring a hidden selection'
         $ViewSort.SelectedIndex=1
-        Assert-Test ((& $Listed) -eq "$First,$Second,$Third" -and (& $Picked) -eq $Third) 'sorting preserves the selection'
+        Assert-Test ((& $Listed) -eq "$First,$Second,$Third,$Fourth" -and (& $Picked) -eq $Third) 'sorting preserves the selection'
         $ViewStatus.SelectedItem='Incomplete'
-        Assert-Test ((& $Listed) -eq $Second -and -not (& $Picked)) 'status filter clears a selection it hides'
+        Assert-Test ((& $Listed) -eq "$Second,$Fourth" -and -not (& $Picked) -and -not $OpenPub.Enabled -and -not $RestoreBtn.Enabled -and -not $CompareBtn.Enabled) 'status filter clears a selection it hides and disables actions'
         $ViewSearch.Text='no such version'
-        Assert-Test ($ViewEmpty.Visible -and -not $ViewList.Visible -and $ViewCount.Text -eq 'Showing 0 of 3 versions') 'empty state replaces the list'
+        Assert-Test ($ViewEmpty.Visible -and -not $ViewList.Visible -and $ViewCount.Text -eq 'Showing 0 of 4 versions' -and $ViewHint.Text -like 'None selected*') 'empty state replaces the list and disables actions'
         $ViewReset.PerformClick()
         Assert-Test ($ViewList.Visible -and -not $ViewEmpty.Visible -and $ViewSort.SelectedIndex -eq 0 -and $ViewStatus.SelectedIndex -eq 0) 'reset restores the list, status and sort order'
         $ViewSort.SelectedIndex=1; $ViewList.Items[0].Selected=$true; $ViewList.Items[2].Selected=$true
-        (& $Find 'Compare Two Versions').PerformClick()
+        $CompareBtn.PerformClick()
         Assert-Test ($Captured.Arguments[2] -like "*$First*" -and $Captured.Arguments[3] -like "*$Third*") 'comparison runs older to newer when sorted oldest first'
         $ViewReset.PerformClick(); $ViewList.SelectedItems.Clear(); $ViewSearch.Text='internship'; $ViewList.Items[0].Selected=$true
         $Typist=New-Object Windows.Forms.Timer; $Typist.Interval=100
@@ -96,14 +110,24 @@ function Test-HistoryView {
             @($Parts | Where-Object {$_ -is [Windows.Forms.TextBox]})[0].Text='Renamed role'
             @($Parts | Where-Object {$_.Text -eq 'Save'})[0].PerformClick()
         })
-        $Typist.Start(); try{(& $Find 'Label Version').PerformClick()}finally{$Typist.Stop();$Typist.Dispose()}
-        Assert-Test ($ViewList.Items.Count -eq 0 -and $ViewEmpty.Visible) 'a changed label is re-filtered immediately'
+        $Typist.Start(); try{$LabelBtn.PerformClick()}finally{$Typist.Stop();$Typist.Dispose()}
+        Assert-Test ($ViewList.Items.Count -eq 0 -and $ViewEmpty.Visible -and -not $LabelBtn.Enabled) 'a changed label is re-filtered immediately and disables actions'
         $ViewSearch.Text='renamed'
         Assert-Test ((& $Listed) -eq $Third -and $ViewList.Items[0].SubItems[1].Text -eq 'Renamed role') 'the new label is searchable and shown in its row'
         $Window.Size=$Window.MinimumSize; $Window.PerformLayout()
         Assert-Test ($ViewList.Height -ge 60 -and $ViewSearch.Width -ge 60) 'history stays usable at its minimum size'
         Assert-Test ($Captured.Opened -eq 0) 'filtering, sorting, labels and comparison never open a file'
     }
+    $WasBusy=$script:OperationBusy; $script:OperationBusy=$true
+    try{
+        Inspect-Dialog {Show-HistoryDialog $Form} {
+            param($Window,$All)
+            $Find={param([string]$Wanted) @($All | Where-Object {$_.AccessibleName -eq $Wanted})[0]}
+            $ViewList=& $Find 'Archived resume versions'; $ViewHint=& $Find 'Selection status'
+            $ViewList.Items[1].Selected=$true
+            Assert-Test ((& $Find 'Open Public PDF').Enabled -and (& $Find 'Label Version').Enabled -and -not (& $Find 'Restore as New Version').Enabled -and $ViewHint.Text -like '*busy*') 'busy state disables restore while keeping open and label enabled'
+        }
+    }finally{$script:OperationBusy=$WasBusy}
     Assert-Test ((Tree-Hashes $UpdatesDir) -eq $Before -and (Get-VersionNotes $Root).$Third -eq 'Renamed role') 'history view changes labels only, never archives'
 }
 Test-HistoryFilter
