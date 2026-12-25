@@ -7,6 +7,7 @@ $Allowed = @('.gitignore','.gitattributes','README.md','Resume Manager.cmd','req
     '.githooks/pre-commit','.githooks/pre-push')
 $Allowed += @('Scripts/manager_dialogs.ps1','Scripts/package_program.ps1','LICENSE')
 $Allowed += 'Scripts/test_manager_features.ps1'
+$Allowed += 'Scripts/test_resume_settings.ps1'
 $Allowed += @('CHANGELOG.md','CONTRIBUTING.md','SECURITY.md','docs/USER_GUIDE.md',
     'docs/images/workflow.svg','docs/images/setup.svg','docs/images/export.svg','.github/ISSUE_TEMPLATE/bug_report.md')
 if($ListFiles){$Allowed;return}
