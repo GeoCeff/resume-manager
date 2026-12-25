@@ -2,11 +2,12 @@
 
 from copy import deepcopy
 from hashlib import sha256
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 import argparse
 import difflib
 import json
 import re
+import unicodedata
 from urllib.parse import unquote
 from zipfile import ZipFile
 
@@ -16,6 +17,57 @@ W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 R = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
 REL = "{http://schemas.openxmlformats.org/package/2006/relationships}"
 RELS_PART = 'word/_rels/document.xml.rels'
+WINDOWS_INVALID_CHARS = set('<>:"/\\|?*')
+WINDOWS_RESERVED_NAME = re.compile(
+    r'^(?:CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|CLOCK\$|(?:COM|LPT)[0-9' + '\u00b9\u00b2\u00b3' + r'])$',
+    re.IGNORECASE,
+)
+
+
+def validate_archive_name(value, setting):
+    if not isinstance(value, str):
+        raise ValueError(f'{setting} must be a plain .docx filename string')
+    if not value or value != value.strip():
+        raise ValueError(f'{setting} must be a nonempty .docx filename without leading or trailing whitespace')
+    if any(ch == '\ufffd' or 0xD800 <= ord(ch) <= 0xDFFF for ch in value):
+        raise ValueError(f'{setting} must contain valid Unicode characters')
+    if any(ord(ch) < 32 or ord(ch) == 127 or unicodedata.category(ch) == 'Cf' for ch in value):
+        raise ValueError(f'{setting} must not contain control or invisible formatting characters')
+    if any(ch in WINDOWS_INVALID_CHARS for ch in value):
+        raise ValueError(f'{setting} must be a plain filename without path separators or reserved characters')
+    win_path = PureWindowsPath(value)
+    posix_path = PurePosixPath(value)
+    if win_path.name != value or posix_path.name != value or win_path.is_absolute() or posix_path.is_absolute() or win_path.drive or win_path.root:
+        raise ValueError(f'{setting} must be a plain basename without directory components')
+    if value.startswith('.'):
+        raise ValueError(f'{setting} must not start with a dot')
+    if win_path.suffix.lower() != '.docx':
+        raise ValueError(f'{setting} must end with .docx')
+    stem = win_path.stem
+    if not stem or stem.endswith((' ', '.')):
+        raise ValueError(f'{setting} must have a valid basename before .docx without trailing dots or spaces')
+    first_label = stem.split('.', 1)[0].rstrip(' ')
+    if WINDOWS_RESERVED_NAME.fullmatch(first_label):
+        raise ValueError(f'{setting} must not use a Windows reserved device name')
+    return value
+
+
+def validate_archive_names(private_name, public_name):
+    private_name = validate_archive_name(private_name, 'ArchivePrivateName')
+    public_name = validate_archive_name(public_name, 'ArchivePublicName')
+    if unicodedata.normalize('NFC', private_name).casefold() == unicodedata.normalize('NFC', public_name).casefold():
+        raise ValueError('ArchivePrivateName and ArchivePublicName must be distinct (case-insensitive)')
+    return private_name, public_name
+
+
+def _archive_paths(directory):
+    private_name, public_name = validate_archive_names(PRIVATE_NAME, PUBLIC_NAME)
+    private_path, public_path = directory / private_name, directory / public_name
+    if private_path.is_symlink() or public_path.is_symlink():
+        raise ValueError('Archive output paths must not be symbolic links')
+    if private_path.exists() and public_path.exists() and private_path.samefile(public_path):
+        raise ValueError('ArchivePrivateName and ArchivePublicName must not refer to the same file')
+    return private_path, public_path
 
 
 def text_of(element):
@@ -43,8 +95,10 @@ def load_settings(path):
     settings = json.loads(Path(path).read_text(encoding="utf-8-sig"))
     if not isinstance(settings.get('PrivateOnly'),list):
         raise ValueError('PrivateOnly must be an array of private contact values')
-    PRIVATE_NAME = settings.get("ArchivePrivateName", "resume-private.docx")
-    PUBLIC_NAME = settings.get("ArchivePublicName", "resume-public.docx")
+    private_name, public_name = validate_archive_names(
+        settings.get("ArchivePrivateName", "resume-private.docx"),
+        settings.get("ArchivePublicName", "resume-public.docx"),
+    )
     PRIVATE_CONTACT = settings["PrivateContact"]
     PUBLIC_CONTACT = settings["PublicContact"]
     CONTACT_ANCHOR = settings["ContactAnchor"]
@@ -61,6 +115,7 @@ def load_settings(path):
         raise ValueError("PrivateOnly must list nonempty private contact values")
     if has_private_details(PUBLIC_CONTACT):
         raise ValueError("PublicContact contains private-only contact details")
+    PRIVATE_NAME, PUBLIC_NAME = private_name, public_name
 
 
 def parse_xml(data):
@@ -208,7 +263,8 @@ def has_private_details(text):
 
 
 def validate_variants(directory):
-    with ZipFile(directory / PRIVATE_NAME) as private, ZipFile(directory / PUBLIC_NAME) as public:
+    private_path, public_path = _archive_paths(directory)
+    with ZipFile(private_path) as private, ZipFile(public_path) as public:
         if set(private.namelist()) != set(public.namelist()):
             raise RuntimeError("Private and public DOCX package parts differ")
         ar, br = parse_xml(private.read('word/document.xml')), parse_xml(public.read('word/document.xml'))
@@ -273,8 +329,9 @@ def fingerprint(path):
 def validate_pdfs(directory):
     from pypdf import PdfReader
 
-    for name in (PRIVATE_NAME, PUBLIC_NAME):
-        reader = PdfReader(directory / Path(name).with_suffix(".pdf"))
+    private_path, public_path = _archive_paths(directory)
+    for path, name in ((private_path, PRIVATE_NAME), (public_path, PUBLIC_NAME)):
+        reader = PdfReader(path.with_suffix(".pdf"))
         text = "\n".join(page.extract_text() or "" for page in reader.pages)
         if not reader.pages or CONTACT_ANCHOR not in text:
             raise RuntimeError(f"PDF missing readable resume contact: {name}")
@@ -430,8 +487,9 @@ def main():
         validate_pdfs(args.validate_pdfs)
         return
     directory = args.directory or Path.cwd()
-    for name, contact in ((PRIVATE_NAME, PRIVATE_CONTACT), (PUBLIC_NAME, PUBLIC_CONTACT)):
-        set_contact(directory / name, contact)
+    private_path, public_path = _archive_paths(directory)
+    for path, contact in ((private_path, PRIVATE_CONTACT), (public_path, PUBLIC_CONTACT)):
+        set_contact(path, contact)
     validate_variants(directory)
     print("Validated private/public package preservation and privacy")
 

@@ -49,6 +49,8 @@ Edit Private/Public -> Word opens -> Edit and Ctrl+S
 
 Version History lists dated folders and marks incomplete versions. Open a PDF/folder or Restore as New Version. Restore is blocked during editing and requires confirmation. It backs up Current byte-for-byte in Recovery, then creates a new archive from the selected public DOCX using today's contact settings. The selected archive is never changed. An old contact anchor that no longer matches today's setting causes a safe, reported failure.
 
+Filter a long history as you type. Search matches the recorded date, folder name, and label, never resume contents; every word must match, in any order. Combine it with the All/Complete/Incomplete status filter and newest/oldest sorting. The window shows how many versions are listed out of the total, and **Reset Filters** restores the full newest-first list. Selected versions stay selected while they remain listed. A version hidden by a filter is deselected and stays deselected after a reset, so actions apply only to rows you can see. Filtering never opens or changes a file. Keyboard: Ctrl+F or Alt+S search, Down moves from search to the list, Esc clears the search, Alt+T status, Alt+O sort, Alt+R reset.
+
 Select one version and **Label Version** to add a short local note. Labels are written atomically to `DataRoot\version-notes.local.json`, outside immutable archives. Hold Ctrl to select two versions, choose Public or Private, and **Compare Two Versions**. The read-only view compares body text including tables, not formatting, images, headers, or layout. Use PDF previews for visual comparison. Neither labels nor comparisons change documents.
 
 ## Optional profiles

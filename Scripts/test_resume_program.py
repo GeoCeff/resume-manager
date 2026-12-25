@@ -2,6 +2,7 @@
 
 from pathlib import Path
 import json
+import os
 import tempfile
 from zipfile import ZipFile
 
@@ -157,4 +158,149 @@ with tempfile.TemporaryDirectory(prefix='resume-export-test-') as temp:
     except ValueError as error: assert 'private details' in str(error)
     else: raise AssertionError('Hidden private contact escaped export validation')
 
-print("PASS: synthetic preservation, linked contact styles, privacy, fingerprints, macro rejection, example, export, and text comparison")
+with tempfile.TemporaryDirectory(prefix='resume-archive-names-test-') as temp:
+    directory = Path(temp)
+    base_settings = {
+        'PrivateContact': 'public@example.com | personal@example.com | 00000000000 | Example City',
+        'PublicContact': 'public@example.com | Example City',
+        'ContactAnchor': 'public@example.com',
+        'PrivateOnly': ['personal@example.com', '00000000000'],
+    }
+    config = directory / 'settings.local.json'
+    config.write_text(json.dumps(base_settings), encoding='utf-8')
+    program.load_settings(config)
+    assert (program.PRIVATE_NAME, program.PUBLIC_NAME) == ('resume-private.docx', 'resume-public.docx')
+    custom_settings = dict(base_settings, ArchivePrivateName='Custom-Private.v1.docx', ArchivePublicName='Custom-Public.v1.DOCX')
+    config.write_text(json.dumps(custom_settings), encoding='utf-8')
+    program.load_settings(config)
+    assert (program.PRIVATE_NAME, program.PUBLIC_NAME) == ('Custom-Private.v1.docx', 'Custom-Public.v1.DOCX')
+    saved_names = (program.PRIVATE_NAME, program.PUBLIC_NAME)
+    invalid_names = [
+        None,
+        123,
+        ['resume-private.docx'],
+        '',
+        '   ',
+        ' resume.docx',
+        'resume.docx ',
+        'resume\x00.docx',
+        'resume\n.docx',
+        'resume\u202e.docx',
+        'resume\ufffd.docx',
+        '\ud800.docx',
+        'resume\ud800.docx',
+        'resume\udc00.docx',
+        'resume\udc00\ud800.docx',
+        '../escape.docx',
+        '..\\escape.docx',
+        'sub/private.docx',
+        'sub\\private.docx',
+        '/tmp/private.docx',
+        str(directory / 'private.docx'),
+        'C:private.docx',
+        '\\\\server\\share\\private.docx',
+        'private.docx:stream',
+        'bad<name>.docx',
+        'bad*name.docx',
+        'bad?name.docx',
+        'bad"name.docx',
+        'bad|name.docx',
+        'private.pdf',
+        'private.docm',
+        'private',
+        '.docx',
+        '..docx',
+        '.hidden.docx',
+        'resume..docx',
+        'resume .docx',
+        'CON.docx',
+        'prn.docx',
+        'AUX.docx',
+        'nul.docx',
+        'COM1.docx',
+        'com9.docx',
+        'LPT1.docx',
+        'COM0.docx',
+        'CON.extra.docx',
+        'nul .extra.docx',
+        'COM\u00b9.docx',
+        'CONIN$.docx',
+        'CLOCK$.docx',
+    ]
+    for bad in invalid_names:
+        for key in ('ArchivePrivateName', 'ArchivePublicName'):
+            candidate = dict(custom_settings)
+            candidate[key] = bad
+            config.write_text(json.dumps(candidate), encoding='utf-8')
+            try:
+                program.load_settings(config)
+            except ValueError:
+                pass
+            else:
+                raise AssertionError(f'Invalid {key} was accepted: {bad!r}')
+            assert (program.PRIVATE_NAME, program.PUBLIC_NAME) == saved_names
+    duplicate_pairs = [
+        ('same.docx', 'same.docx'),
+        ('Resume-A.docx', 'resume-a.DOCX'),
+        ('re\u0301sume.docx', 'r\u00e9sume.docx'),
+    ]
+    for priv, pub in duplicate_pairs:
+        config.write_text(json.dumps(dict(base_settings, ArchivePrivateName=priv, ArchivePublicName=pub)), encoding='utf-8')
+        try:
+            program.load_settings(config)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(f'Duplicate archive names were accepted: {priv!r}, {pub!r}')
+        assert (program.PRIVATE_NAME, program.PUBLIC_NAME) == saved_names
+    config.write_text(json.dumps(dict(base_settings, ArchivePrivateName='resume-public.docx')), encoding='utf-8')
+    try:
+        program.load_settings(config)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError('ArchivePrivateName colliding with default ArchivePublicName was accepted')
+    assert (program.PRIVATE_NAME, program.PUBLIC_NAME) == saved_names
+    config.write_text(json.dumps(dict(base_settings, ArchivePrivateName='resume\ufffd.docx'), ensure_ascii=False), encoding='utf-8')
+    try:
+        program.load_settings(config)
+    except ValueError as error:
+        assert 'valid Unicode' in str(error)
+    else:
+        raise AssertionError('Literal replacement character escaped JSON validation')
+    assert (program.PRIVATE_NAME, program.PUBLIC_NAME) == saved_names
+    for valid_unicode in ('R\u00e9sum\u00e9.docx', 'Re\u0301sume\u0301.docx', 'Resume \U00020bb7.docx'):
+        assert program.validate_archive_name(valid_unicode, 'ArchivePrivateName') == valid_unicode
+    # Direct consumer validation rejects mutated unsafe globals and hardlink aliases.
+    previous_names = (program.PRIVATE_NAME, program.PUBLIC_NAME)
+    try:
+        program.PRIVATE_NAME = '../escape.docx'
+        try:
+            program.validate_variants(directory)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError('Mutated traversal PRIVATE_NAME escaped validate_variants')
+        program.PRIVATE_NAME, program.PUBLIC_NAME = 'link-private.docx', 'link-public.docx'
+        private_file = directory / program.PRIVATE_NAME
+        public_file = directory / program.PUBLIC_NAME
+        canary = b'synthetic-canary'
+        private_file.write_bytes(canary)
+        linked_ok = False
+        try:
+            os.link(private_file, public_file)
+            linked_ok = True
+        except (OSError, NotImplementedError):
+            pass
+        if linked_ok:
+            try:
+                program.validate_variants(directory)
+            except ValueError as error:
+                assert 'same file' in str(error)
+            else:
+                raise AssertionError('Hardlink alias escaped validate_variants')
+            assert private_file.read_bytes() == canary
+    finally:
+        program.PRIVATE_NAME, program.PUBLIC_NAME = previous_names
+
+print("PASS: synthetic preservation, linked contact styles, privacy, fingerprints, macro rejection, example, export, archive name validation, and text comparison")
