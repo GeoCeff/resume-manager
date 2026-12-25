@@ -122,7 +122,8 @@ function Show-HistoryDialog($Owner) {
     $SortOrder = New-Object Windows.Forms.ComboBox; $SortOrder.DropDownStyle = 'DropDownList'; $SortOrder.Width = 130; $SortOrder.Margin = $StatusFilter.Margin; $SortOrder.AccessibleName = 'Sort order'
     [void]$SortOrder.Items.AddRange(@('Newest first','Oldest first')); $SortOrder.SelectedIndex = 0
     $CountLabel = New-UiLabel ''
-    $FilterRow.Controls.AddRange(@((New-UiLabel 'S&tatus'),$StatusFilter,(New-UiLabel 'S&ort'),$SortOrder,$CountLabel)); $Layout.Controls.Add($FilterRow,0,2)
+    $SelectionHint = New-UiLabel ''; $SelectionHint.AccessibleName = 'Selection status'
+    $FilterRow.Controls.AddRange(@((New-UiLabel 'S&tatus'),$StatusFilter,(New-UiLabel 'S&ort'),$SortOrder,$CountLabel,$SelectionHint)); $Layout.Controls.Add($FilterRow,0,2)
     # HideSelection off: a preserved selection must stay visible while focus is in the filters.
     $List = New-Object Windows.Forms.ListView; $List.Dock = 'Fill'; $List.View = 'Details'; $List.FullRowSelect = $true; $List.MultiSelect = $true; $List.HideSelection = $false; $List.AccessibleName = 'Archived resume versions'
     [void]$List.Columns.Add('Saved',260); [void]$List.Columns.Add('Label',200); [void]$List.Columns.Add('Files',110); [void]$List.Columns.Add('Folder',190)
@@ -136,7 +137,8 @@ function Show-HistoryDialog($Owner) {
     # Read names, labels, and file presence once; filtering and sorting then stay in memory.
     $Records=@(foreach($Archive in @(Get-ArchiveDirectories $UpdatesDir)) {
         $Present = @($Expected | Where-Object {Test-Path -LiteralPath (Join-Path $Archive.FullName $_) -PathType Leaf}).Count
-        [pscustomobject]@{Order=$Order;Name=$Archive.Name;Path=$Archive.FullName;Date=(Format-ArchiveDate $Archive.Name);Label=[string]$Notes.($Archive.Name);Complete=($Present -eq 4);Files=$(if($Present -eq 4){'Complete'}else{"Incomplete ($Present/4)"})}
+        $HasPublicDocx = Test-Path -LiteralPath (Join-Path $Archive.FullName $PublicName) -PathType Leaf
+        [pscustomobject]@{Order=$Order;Name=$Archive.Name;Path=$Archive.FullName;Date=(Format-ArchiveDate $Archive.Name);Label=[string]$Notes.($Archive.Name);Complete=($Present -eq 4);HasPublicDocx=$HasPublicDocx;Files=$(if($Present -eq 4){'Complete'}else{"Incomplete ($Present/4)"})}
         $Order++
     })
     $Empty = New-Object Windows.Forms.Label; $Empty.Dock = 'Fill'; $Empty.TextAlign = 'MiddleCenter'; $Empty.Visible = $false
@@ -166,6 +168,7 @@ function Show-HistoryDialog($Owner) {
         if($Anchor){$Anchor.Focused=$true; $Anchor.EnsureVisible()}
         $List.Visible=$Shown.Count -gt 0; $Empty.Visible=$Shown.Count -eq 0
         $CountLabel.Text='Showing '+$Shown.Count+' of '+$Records.Count+$(if($Records.Count -eq 1){' version'}else{' versions'})
+        & $UpdateActions
     }
     $Search.Add_TextChanged({& $Refresh}); $StatusFilter.Add_SelectedIndexChanged({& $Refresh}); $SortOrder.Add_SelectedIndexChanged({& $Refresh})
     $Reset.Add_Click({
@@ -185,13 +188,40 @@ function Show-HistoryDialog($Owner) {
         param($Sender,$KeyArgs)
         if($KeyArgs.Control -and $KeyArgs.KeyCode -eq 'F'){[void]$Search.Focus(); $Search.SelectAll(); $KeyArgs.SuppressKeyPress=$true}
     })
-    & $Refresh
     $Actions = New-Object Windows.Forms.FlowLayoutPanel; $Actions.AutoSize = $true; $Actions.Dock = 'Fill'
     $Public = New-UiButton 'Open Public PDF'; $Private = New-UiButton 'Open Private PDF'; $Folder = New-UiButton 'Open Folder'; $Restore = New-UiButton 'Restore as New Version'
-    $Restore.Enabled = -not (Test-ManagerBusy)
     $LabelButton=New-UiButton 'Label Version'; $CompareButton=New-UiButton 'Compare Two Versions'
     $Variant=New-Object Windows.Forms.ComboBox; $Variant.DropDownStyle='DropDownList'; $Variant.AccessibleName='Variant to compare'; [void]$Variant.Items.AddRange(@('Public','Private')); $Variant.SelectedIndex=0
     $Actions.Controls.AddRange(@($Public,$Private,$Folder,$Restore,$LabelButton,$Variant,$CompareButton)); $Layout.Controls.Add($Actions,0,4)
+    $UpdateActions = {
+        if($ViewState.Paused){return}
+        $SelectedCount = $List.SelectedItems.Count
+        $Single = ($SelectedCount -eq 1)
+        $Pair = ($SelectedCount -eq 2)
+        $Public.Enabled = $Single
+        $Private.Enabled = $Single
+        $Folder.Enabled = $Single
+        $LabelButton.Enabled = $Single
+        $Variant.Enabled = $Pair
+        $CompareButton.Enabled = $Pair
+        $Busy = Test-ManagerBusy
+        if($Single){
+            $SelectedPath = [string]$List.SelectedItems[0].Tag
+            $SelectedRecord = @($Records | Where-Object {$_.Path -eq $SelectedPath}) | Select-Object -First 1
+            $HasPublic = [bool]($SelectedRecord -and $SelectedRecord.HasPublicDocx)
+            $Restore.Enabled = (-not $Busy) -and $HasPublic
+            $SelectionHint.Text = if($Busy){'1 selected. Open PDF/folder or label; restore disabled while busy.'}
+                elseif(-not $HasPublic){'1 selected. Open PDF/folder or label; restore unavailable (public DOCX missing).'}
+                else{'1 selected. Open PDF/folder, label, or restore as a new version.'}
+        }else{
+            $Restore.Enabled = $false
+            $SelectionHint.Text = if($SelectedCount -eq 0){'None selected. Select one version for actions or two to compare.'}
+                elseif($Pair){'2 selected. Choose Public or Private and compare body text.'}
+                else{"$SelectedCount selected. Select one version for actions or two to compare."}
+        }
+    }
+    $List.Add_SelectedIndexChanged({& $UpdateActions})
+    & $Refresh
     $Action = {
         param([string]$Kind)
         try {
