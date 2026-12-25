@@ -86,35 +86,112 @@ function Get-RedactedDiagnostics([string]$Detail,$Configuration) {
     return $Detail
 }
 
+function Select-HistoryRecords([object[]]$Records,[string]$Search='',[ValidateSet('All','Complete','Incomplete')][string]$Status='All',[switch]$OldestFirst) {
+    # Pure view over recorded metadata; it never touches archive files. Order 0 is the newest version.
+    $Terms=@($Search -split '\s+' | Where-Object {$_})
+    $Records | Where-Object {
+        $Text=@($_.Date,$_.Name,$_.Label) -join "`n"
+        ($Status -eq 'All' -or $_.Complete -eq ($Status -eq 'Complete')) -and
+        @($Terms | Where-Object {$Text.IndexOf($_,[StringComparison]::OrdinalIgnoreCase) -lt 0}).Count -eq 0
+    } | Sort-Object -Property Order -Descending:$OldestFirst
+}
+
 function Show-HistoryDialog($Owner) {
     $Dialog = New-Object Windows.Forms.Form; $Dialog.Text = 'Resume Manager - Version History'
-    $Dialog.Size = New-Object Drawing.Size(780,460); $Dialog.MinimumSize = New-Object Drawing.Size(700,400)
-    $Dialog.Font = $Owner.Font; $Dialog.StartPosition = 'CenterParent'; $Dialog.AutoScaleMode = 'Font'
-    $Layout = New-Object Windows.Forms.TableLayoutPanel; $Layout.Dock = 'Fill'; $Layout.Padding = New-Object Windows.Forms.Padding(14); $Layout.ColumnCount = 1; $Layout.RowCount = 3
-    [void]$Layout.RowStyles.Add((New-Object Windows.Forms.RowStyle('AutoSize')))
+    $Dialog.Size = New-Object Drawing.Size(820,560); $Dialog.MinimumSize = New-Object Drawing.Size(700,480)
+    $Dialog.Font = $Owner.Font; $Dialog.StartPosition = 'CenterParent'; $Dialog.AutoScaleMode = 'Font'; $Dialog.KeyPreview = $true
+    $Layout = New-Object Windows.Forms.TableLayoutPanel; $Layout.Dock = 'Fill'; $Layout.Padding = New-Object Windows.Forms.Padding(14); $Layout.ColumnCount = 1; $Layout.RowCount = 5
+    [void]$Layout.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle('Percent',100)))
+    foreach($Row in 1..3){[void]$Layout.RowStyles.Add((New-Object Windows.Forms.RowStyle('AutoSize')))}
     [void]$Layout.RowStyles.Add((New-Object Windows.Forms.RowStyle('Percent',100)))
     [void]$Layout.RowStyles.Add((New-Object Windows.Forms.RowStyle('AutoSize')))
     $Dialog.Controls.Add($Layout)
     $Message = New-UiLabel 'Select one version to label/restore, or two to compare body text. Archives are never modified.'
     $Message.MaximumSize = New-Object Drawing.Size(700,0); $Layout.Controls.Add($Message,0,0)
-    $List = New-Object Windows.Forms.ListView; $List.Dock = 'Fill'; $List.View = 'Details'; $List.FullRowSelect = $true; $List.MultiSelect = $true; $List.AccessibleName = 'Archived resume versions'
-    [void]$List.Columns.Add('Saved',260); [void]$List.Columns.Add('Label',200); [void]$List.Columns.Add('Files',110); [void]$List.Columns.Add('Folder',230)
+    $SearchRow = New-Object Windows.Forms.TableLayoutPanel; $SearchRow.AutoSize = $true; $SearchRow.Dock = 'Fill'; $SearchRow.Margin = New-Object Windows.Forms.Padding(0); $SearchRow.ColumnCount = 3; $SearchRow.RowCount = 1
+    [void]$SearchRow.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle('AutoSize')))
+    [void]$SearchRow.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle('Percent',100)))
+    [void]$SearchRow.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle('AutoSize')))
+    $SearchLabel = New-UiLabel '&Search date, folder, or label'; $SearchLabel.Anchor = 'Left'
+    $Search = New-Object Windows.Forms.TextBox; $Search.Anchor = 'Left,Right'; $Search.AccessibleName = 'Search date, folder, or label'; $Search.AccessibleDescription = 'Filters the list as you type. Resume contents are not searched. Down arrow moves to the list; Escape clears the search.'
+    $Reset = New-UiButton '&Reset Filters'
+    $SearchRow.Controls.Add($SearchLabel,0,0); $SearchRow.Controls.Add($Search,1,0); $SearchRow.Controls.Add($Reset,2,0); $Layout.Controls.Add($SearchRow,0,1)
+    $FilterRow = New-Object Windows.Forms.FlowLayoutPanel; $FilterRow.AutoSize = $true; $FilterRow.Dock = 'Fill'; $FilterRow.Margin = New-Object Windows.Forms.Padding(0)
+    $StatusFilter = New-Object Windows.Forms.ComboBox; $StatusFilter.DropDownStyle = 'DropDownList'; $StatusFilter.Width = 120; $StatusFilter.Margin = New-Object Windows.Forms.Padding(4,5,12,4); $StatusFilter.AccessibleName = 'Status filter'
+    [void]$StatusFilter.Items.AddRange(@('All','Complete','Incomplete')); $StatusFilter.SelectedIndex = 0
+    $SortOrder = New-Object Windows.Forms.ComboBox; $SortOrder.DropDownStyle = 'DropDownList'; $SortOrder.Width = 130; $SortOrder.Margin = $StatusFilter.Margin; $SortOrder.AccessibleName = 'Sort order'
+    [void]$SortOrder.Items.AddRange(@('Newest first','Oldest first')); $SortOrder.SelectedIndex = 0
+    $CountLabel = New-UiLabel ''
+    $FilterRow.Controls.AddRange(@((New-UiLabel 'S&tatus'),$StatusFilter,(New-UiLabel 'S&ort'),$SortOrder,$CountLabel)); $Layout.Controls.Add($FilterRow,0,2)
+    # HideSelection off: a preserved selection must stay visible while focus is in the filters.
+    $List = New-Object Windows.Forms.ListView; $List.Dock = 'Fill'; $List.View = 'Details'; $List.FullRowSelect = $true; $List.MultiSelect = $true; $List.HideSelection = $false; $List.AccessibleName = 'Archived resume versions'
+    [void]$List.Columns.Add('Saved',260); [void]$List.Columns.Add('Label',200); [void]$List.Columns.Add('Files',110); [void]$List.Columns.Add('Folder',190)
+    $List.Add_Resize({
+        $Fixed=$List.Columns[0].Width+$List.Columns[2].Width+$List.Columns[3].Width+[Windows.Forms.SystemInformation]::VerticalScrollBarWidth+4
+        $List.Columns[1].Width=[Math]::Max(140,$List.Width-$Fixed)
+    })
     $Notes=Get-VersionNotes $Root
-    foreach($Archive in @(Get-ArchiveDirectories $UpdatesDir)) {
-        $Expected = @($PrivateName,$PublicName,[IO.Path]::ChangeExtension($PrivateName,'.pdf'),[IO.Path]::ChangeExtension($PublicName,'.pdf'))
+    $Expected = @($PrivateName,$PublicName,[IO.Path]::ChangeExtension($PrivateName,'.pdf'),[IO.Path]::ChangeExtension($PublicName,'.pdf'))
+    $Order=0
+    # Read names, labels, and file presence once; filtering and sorting then stay in memory.
+    $Records=@(foreach($Archive in @(Get-ArchiveDirectories $UpdatesDir)) {
         $Present = @($Expected | Where-Object {Test-Path -LiteralPath (Join-Path $Archive.FullName $_) -PathType Leaf}).Count
-        $Item = New-Object Windows.Forms.ListViewItem((Format-ArchiveDate $Archive.Name))
-        [void]$Item.SubItems.Add([string]$Notes.($Archive.Name)); [void]$Item.SubItems.Add($(if($Present -eq 4){'Complete'}else{"Incomplete ($Present/4)"})); [void]$Item.SubItems.Add($Archive.Name)
-        $Item.Tag = $Archive.FullName; [void]$List.Items.Add($Item)
-        if($Present -ne 4){$Item.ForeColor=[Drawing.SystemColors]::HotTrack}
+        [pscustomobject]@{Order=$Order;Name=$Archive.Name;Path=$Archive.FullName;Date=(Format-ArchiveDate $Archive.Name);Label=[string]$Notes.($Archive.Name);Complete=($Present -eq 4);Files=$(if($Present -eq 4){'Complete'}else{"Incomplete ($Present/4)"})}
+        $Order++
+    })
+    $Empty = New-Object Windows.Forms.Label; $Empty.Dock = 'Fill'; $Empty.TextAlign = 'MiddleCenter'; $Empty.Visible = $false
+    $Empty.Text = if($Records.Count){'No versions match. Change the search or status, or choose Reset Filters.'}else{'No saved versions yet. Save an edit in Word to create the first version.'}
+    $ListHost = New-Object Windows.Forms.Panel; $ListHost.Dock = 'Fill'; $ListHost.Controls.AddRange(@($List,$Empty)); $Layout.Controls.Add($ListHost,0,3)
+    $ViewState=@{Paused=$false}
+    $Refresh = {
+        if($ViewState.Paused){return}
+        # Only selected versions that are still shown stay selected, so no action can target a hidden row.
+        $Kept=@{}; foreach($Item in @($List.SelectedItems)){$Kept[[string]$Item.Tag]=$true}
+        $FocusedPath=if($List.FocusedItem){[string]$List.FocusedItem.Tag}else{''}
+        $Shown=@(Select-HistoryRecords $Records $Search.Text ([string]$StatusFilter.SelectedItem) -OldestFirst:($SortOrder.SelectedIndex -eq 1))
+        $Anchor=$null
+        $List.BeginUpdate()
+        try{
+            $List.Items.Clear()
+            foreach($Record in $Shown){
+                $Item = New-Object Windows.Forms.ListViewItem([string]$Record.Date)
+                [void]$Item.SubItems.Add([string]$Record.Label); [void]$Item.SubItems.Add([string]$Record.Files); [void]$Item.SubItems.Add([string]$Record.Name)
+                $Item.Tag = [string]$Record.Path
+                if(-not $Record.Complete){$Item.ForeColor=[Drawing.SystemColors]::HotTrack}
+                [void]$List.Items.Add($Item)
+                if($Kept.ContainsKey($Record.Path)){$Item.Selected=$true; if(-not $Anchor){$Anchor=$Item}}
+                if($Record.Path -eq $FocusedPath){$Anchor=$Item}
+            }
+        }finally{$List.EndUpdate()}
+        if($Anchor){$Anchor.Focused=$true; $Anchor.EnsureVisible()}
+        $List.Visible=$Shown.Count -gt 0; $Empty.Visible=$Shown.Count -eq 0
+        $CountLabel.Text='Showing '+$Shown.Count+' of '+$Records.Count+$(if($Records.Count -eq 1){' version'}else{' versions'})
     }
-    $Layout.Controls.Add($List,0,1)
+    $Search.Add_TextChanged({& $Refresh}); $StatusFilter.Add_SelectedIndexChanged({& $Refresh}); $SortOrder.Add_SelectedIndexChanged({& $Refresh})
+    $Reset.Add_Click({
+        $ViewState.Paused=$true
+        try{$Search.Text=''; $StatusFilter.SelectedIndex=0; $SortOrder.SelectedIndex=0}finally{$ViewState.Paused=$false}
+        & $Refresh
+    })
+    $Search.Add_KeyDown({
+        param($Sender,$KeyArgs)
+        if($KeyArgs.KeyCode -eq 'Escape' -and $Search.Text){$Search.Text=''; $KeyArgs.SuppressKeyPress=$true}
+        elseif($KeyArgs.KeyCode -eq 'Down' -and $List.Items.Count){
+            if(-not $List.SelectedItems.Count){$List.Items[0].Selected=$true; $List.Items[0].Focused=$true}
+            [void]$List.Focus(); $KeyArgs.SuppressKeyPress=$true
+        }
+    })
+    $Dialog.Add_KeyDown({
+        param($Sender,$KeyArgs)
+        if($KeyArgs.Control -and $KeyArgs.KeyCode -eq 'F'){[void]$Search.Focus(); $Search.SelectAll(); $KeyArgs.SuppressKeyPress=$true}
+    })
+    & $Refresh
     $Actions = New-Object Windows.Forms.FlowLayoutPanel; $Actions.AutoSize = $true; $Actions.Dock = 'Fill'
     $Public = New-UiButton 'Open Public PDF'; $Private = New-UiButton 'Open Private PDF'; $Folder = New-UiButton 'Open Folder'; $Restore = New-UiButton 'Restore as New Version'
     $Restore.Enabled = -not (Test-ManagerBusy)
     $LabelButton=New-UiButton 'Label Version'; $CompareButton=New-UiButton 'Compare Two Versions'
     $Variant=New-Object Windows.Forms.ComboBox; $Variant.DropDownStyle='DropDownList'; $Variant.AccessibleName='Variant to compare'; [void]$Variant.Items.AddRange(@('Public','Private')); $Variant.SelectedIndex=0
-    $Actions.Controls.AddRange(@($Public,$Private,$Folder,$Restore,$LabelButton,$Variant,$CompareButton)); $Layout.Controls.Add($Actions,0,2)
+    $Actions.Controls.AddRange(@($Public,$Private,$Folder,$Restore,$LabelButton,$Variant,$CompareButton)); $Layout.Controls.Add($Actions,0,4)
     $Action = {
         param([string]$Kind)
         try {
@@ -144,19 +221,23 @@ function Show-HistoryDialog($Owner) {
     $LabelButton.Add_Click({
         try{
             if($List.SelectedItems.Count -ne 1){throw 'Select one version to label.'}
-            $Item=$List.SelectedItems[0]; $Name=Split-Path -Leaf $Item.Tag
+            $Selected=[string]$List.SelectedItems[0].Tag; $Name=Split-Path -Leaf $Selected
             $CurrentNotes=Get-VersionNotes $Root
             $Text=Show-TextEntry $Dialog 'Label Version' 'A short local note, such as Added internship. Blank removes the label.' ([string]$CurrentNotes.$Name)
             if($null -eq $Text){return}
             Set-VersionNote $Root $Name $Text
-            $Notes=Get-VersionNotes $Root; $Item.SubItems[1].Text=$Text
+            foreach($Record in $Records){if($Record.Path -eq $Selected){$Record.Label=$Text}}
+            & $Refresh
+            $Message.Text=if(@($List.Items | Where-Object {[string]$_.Tag -eq $Selected}).Count){'Label saved.'}else{'Label saved. That version no longer matches the filters, so it is hidden and not selected.'}
         }catch{$Message.Text=$_.Exception.Message}
     })
     $CompareButton.Add_Click({
         try{
             if($List.SelectedItems.Count -ne 2){throw 'Select two versions (hold Ctrl while clicking), then choose Public or Private.'}
             $Name=if($Variant.SelectedItem -eq 'Private'){$PrivateName}else{$PublicName}
-            $Paths=@($List.SelectedItems | ForEach-Object {Join-Path ([string]$_.Tag) $Name})
+            # Records stay newest first, so the comparison always runs older to newer whatever the sort order.
+            $Chosen=@($List.SelectedItems | ForEach-Object {[string]$_.Tag})
+            $Paths=@($Records | Where-Object {$Chosen -contains $_.Path} | ForEach-Object {Join-Path $_.Path $Name})
             $Text=((Invoke-ResumePython $PythonExe @($VariantScript,'--compare-text',$Paths[1],$Paths[0])) -join "`n") | ConvertFrom-Json
             Show-ReadOnlyText $Dialog 'Resume Manager - Text Comparison' ('Body text only, including tables. Not images, formatting, headers, or layout. Use PDF previews for visual comparison.' + "`r`n`r`n" + $Text)
         }catch{$Message.Text=$_.Exception.Message}

@@ -30,6 +30,83 @@ function Inspect-Dialog([scriptblock]$Open,[scriptblock]$Check){
     $Probe.Add_Tick({$Window=@([Windows.Forms.Application]::OpenForms | Where-Object {$_.Text -like 'Resume Manager -*'})|Select-Object -Last 1;if(-not $Window -or $Result.Done){return};$Result.Done=$true;try{& $Check $Window @(Controls $Window)}catch{$Result.Error=$_.Exception.Message}finally{$Window.Close()}})
     $Probe.Start();try{& $Open}finally{$Probe.Stop();$Probe.Dispose()};if($Result.Error){throw $Result.Error};Assert-Test $Result.Done 'native dialog opened and cancelled'
 }
+function New-MadeUpName([int]$Month,[string]$Suffix=''){return ('{0}-0{1}-0{1}_0{1}-00-00' -f 2031,$Month)+$Suffix}
+function Test-HistoryFilter {
+    $Rows=@(
+        [pscustomobject]@{Order=0;Name=(New-MadeUpName 3);Path='third';Date='Mar 3, 2031';Label='Added internship';Complete=$true}
+        [pscustomobject]@{Order=1;Name=(New-MadeUpName 2 '-2');Path='second';Date='Feb 2, 2031';Label='';Complete=$false}
+        [pscustomobject]@{Order=2;Name=(New-MadeUpName 1);Path='first';Date='Jan 1, 2031';Label='Draft [old]';Complete=$true})
+    $Paths={param($Found) @($Found | ForEach-Object {$_.Path}) -join ','}
+    Assert-Test ((& $Paths (Select-HistoryRecords $Rows)) -eq 'third,second,first') 'history defaults to every version, newest first'
+    Assert-Test ((& $Paths (Select-HistoryRecords $Rows -OldestFirst)) -eq 'first,second,third') 'history sorts oldest first'
+    Assert-Test ((& $Paths (Select-HistoryRecords $Rows 'MAR 2031')) -eq 'third') 'history search matches every word of a recorded date, ignoring case'
+    Assert-Test ((& $Paths (Select-HistoryRecords $Rows (New-MadeUpName 2))) -eq 'second') 'history search matches a folder name'
+    Assert-Test ((& $Paths (Select-HistoryRecords $Rows ' internship ')) -eq 'third') 'history search matches a label and ignores outer spaces'
+    Assert-Test ((& $Paths (Select-HistoryRecords $Rows '[old]')) -eq 'first') 'history search treats special characters literally'
+    Assert-Test ((& $Paths (Select-HistoryRecords $Rows '' 'Complete')) -eq 'third,first') 'history filters complete versions'
+    Assert-Test ((& $Paths (Select-HistoryRecords $Rows '' 'Incomplete')) -eq 'second') 'history filters incomplete versions'
+    Assert-Test ((& $Paths (Select-HistoryRecords $Rows 'internship' 'Incomplete')) -eq '') 'history search and status combine'
+    Assert-Test (@(Select-HistoryRecords @() 'anything').Count -eq 0) 'history filter accepts an empty history'
+}
+function Test-HistoryView {
+    # Function-local settings and stubs: made-up folders, empty placeholder files, nothing opened or compared.
+    $Root=Join-Path $TestRoot 'Made-up History'; $UpdatesDir=Join-Path $Root 'Updates'; $PrivateName='made-up-private.docx'; $PublicName='made-up-public.docx'
+    $Captured=@{Opened=0;Arguments=@()}
+    function Open-LocalFile([string]$Path){$Captured.Opened++}
+    function Invoke-ResumePython([string]$Python,[string[]]$Arguments){$Captured.Arguments=$Arguments;return '"Made-up comparison"'}
+    function Show-ReadOnlyText($Owner,[string]$Title,[string]$Text){}
+    $Third=New-MadeUpName 3; $Second=New-MadeUpName 2 '-2'; $First=New-MadeUpName 1
+    foreach($Folder in @($Third,$Second,$First)){
+        [void][IO.Directory]::CreateDirectory((Join-Path $UpdatesDir $Folder))
+        foreach($File in @('made-up-private.docx','made-up-public.docx','made-up-private.pdf','made-up-public.pdf')){
+            if($Folder -ne $Second -or $File -like '*.docx'){[IO.File]::WriteAllText((Join-Path (Join-Path $UpdatesDir $Folder) $File),'')}
+        }
+    }
+    Set-VersionNote $Root $Third 'Added internship'
+    $Before=Tree-Hashes $UpdatesDir
+    Inspect-Dialog {Show-HistoryDialog $Form} {
+        param($Window,$All)
+        $Find={param([string]$Wanted) @($All | Where-Object {$_.AccessibleName -eq $Wanted})[0]}
+        $ViewList=& $Find 'Archived resume versions'; $ViewSearch=& $Find 'Search date, folder, or label'; $ViewStatus=& $Find 'Status filter'; $ViewSort=& $Find 'Sort order'; $ViewReset=& $Find 'Reset Filters'
+        $ViewCount=@($All | Where-Object {$_.Text -like 'Showing *'})[0]; $ViewEmpty=@($All | Where-Object {$_.Text -like 'No versions match*'})[0]
+        $Listed={@($ViewList.Items | ForEach-Object {Split-Path -Leaf ([string]$_.Tag)}) -join ','}
+        $Picked={@($ViewList.SelectedItems | ForEach-Object {Split-Path -Leaf ([string]$_.Tag)}) -join ','}
+        Assert-Test ((& $Listed) -eq "$Third,$Second,$First" -and $ViewCount.Text -eq 'Showing 3 of 3 versions' -and -not (& $Picked)) 'history opens unfiltered with nothing selected'
+        $ViewList.Items[0].Selected=$true; $ViewList.Items[1].Selected=$true
+        $ViewSearch.Text='internship'
+        Assert-Test ((& $Listed) -eq $Third -and (& $Picked) -eq $Third -and $ViewCount.Text -eq 'Showing 1 of 3 versions') 'search keeps the visible selection and updates the count'
+        $ViewReset.PerformClick()
+        Assert-Test ($ViewList.Items.Count -eq 3 -and (& $Picked) -eq $Third -and -not $ViewSearch.Text) 'reset shows every version without restoring a hidden selection'
+        $ViewSort.SelectedIndex=1
+        Assert-Test ((& $Listed) -eq "$First,$Second,$Third" -and (& $Picked) -eq $Third) 'sorting preserves the selection'
+        $ViewStatus.SelectedItem='Incomplete'
+        Assert-Test ((& $Listed) -eq $Second -and -not (& $Picked)) 'status filter clears a selection it hides'
+        $ViewSearch.Text='no such version'
+        Assert-Test ($ViewEmpty.Visible -and -not $ViewList.Visible -and $ViewCount.Text -eq 'Showing 0 of 3 versions') 'empty state replaces the list'
+        $ViewReset.PerformClick()
+        Assert-Test ($ViewList.Visible -and -not $ViewEmpty.Visible -and $ViewSort.SelectedIndex -eq 0 -and $ViewStatus.SelectedIndex -eq 0) 'reset restores the list, status and sort order'
+        $ViewSort.SelectedIndex=1; $ViewList.Items[0].Selected=$true; $ViewList.Items[2].Selected=$true
+        (& $Find 'Compare Two Versions').PerformClick()
+        Assert-Test ($Captured.Arguments[2] -like "*$First*" -and $Captured.Arguments[3] -like "*$Third*") 'comparison runs older to newer when sorted oldest first'
+        $ViewReset.PerformClick(); $ViewList.SelectedItems.Clear(); $ViewSearch.Text='internship'; $ViewList.Items[0].Selected=$true
+        $Typist=New-Object Windows.Forms.Timer; $Typist.Interval=100
+        $Typist.Add_Tick({
+            $Entry=@([Windows.Forms.Application]::OpenForms | Where-Object {$_.Text -eq 'Label Version'}) | Select-Object -First 1
+            if(-not $Entry){return}; $Typist.Stop(); $Parts=@(Controls $Entry)
+            @($Parts | Where-Object {$_ -is [Windows.Forms.TextBox]})[0].Text='Renamed role'
+            @($Parts | Where-Object {$_.Text -eq 'Save'})[0].PerformClick()
+        })
+        $Typist.Start(); try{(& $Find 'Label Version').PerformClick()}finally{$Typist.Stop();$Typist.Dispose()}
+        Assert-Test ($ViewList.Items.Count -eq 0 -and $ViewEmpty.Visible) 'a changed label is re-filtered immediately'
+        $ViewSearch.Text='renamed'
+        Assert-Test ((& $Listed) -eq $Third -and $ViewList.Items[0].SubItems[1].Text -eq 'Renamed role') 'the new label is searchable and shown in its row'
+        $Window.Size=$Window.MinimumSize; $Window.PerformLayout()
+        Assert-Test ($ViewList.Height -ge 60 -and $ViewSearch.Width -ge 60) 'history stays usable at its minimum size'
+        Assert-Test ($Captured.Opened -eq 0) 'filtering, sorting, labels and comparison never open a file'
+    }
+    Assert-Test ((Tree-Hashes $UpdatesDir) -eq $Before -and (Get-VersionNotes $Root).$Third -eq 'Renamed role') 'history view changes labels only, never archives'
+}
+Test-HistoryFilter
 $Workflow=Join-Path $PSScriptRoot 'resume_update_workflow.ps1'
 $Stamp=Get-Date -Format 'yyyy-MM-dd_HH-mm-ss'
 & $Workflow -SourcePath $Source -ConfigPath $Config -Timestamp $Stamp | Out-Null
@@ -78,6 +155,7 @@ try{
     Assert-Test ($Diff -eq 'No body text changes.') 'unchanged text comparison'
     Inspect-Dialog {Show-ExportDialog $Form} {param($Window,$All) $Choices=@($All | Where-Object {$_ -is [Windows.Forms.ComboBox]});Assert-Test ($Choices[1].SelectedItem -eq 'Public' -and $Choices[2].SelectedItem -eq 'PDF') 'export defaults to public PDF'}
     Inspect-Dialog {Show-HistoryDialog $Form} {param($Window,$All) $List=@($All | Where-Object {$_ -is [Windows.Forms.ListView]})[0];Assert-Test ($List.MultiSelect -and $List.Columns[1].Text -eq 'Label') 'history supports labels and two-version comparison'}
+    Test-HistoryView
     Assert-Test ((Tree-Hashes $UpdatesDir) -eq $ArchivesBefore -and (Tree-Hashes $CurrentDir) -eq $CurrentBefore -and (Get-FileHash $WebsitePublic).Hash -eq $WebsiteBefore) 'export, notes, comparison and cancellation never mutate documents'
     $Link=Join-Path $TestRoot 'Resume Test.lnk';Update-DesktopShortcut $Link;Update-DesktopShortcut $Link
     $Shell=New-Object -ComObject WScript.Shell;$Shortcut=$Shell.CreateShortcut($Link)
