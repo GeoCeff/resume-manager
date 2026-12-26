@@ -54,7 +54,7 @@ function Test-HistoryView {
     $Captured=@{Opened=0;Arguments=@()}
     function Open-LocalFile([string]$Path){$Captured.Opened++}
     function Invoke-ResumePython([string]$Python,[string[]]$Arguments){$Captured.Arguments=$Arguments;return '"Made-up comparison"'}
-    function Show-ReadOnlyText($Owner,[string]$Title,[string]$Text){}
+    function Show-ReadOnlyText($Owner,[string]$Title,[string]$Text,[string]$Guidance){$Captured.Title=$Title;$Captured.Text=$Text;$Captured.Guidance=$Guidance}
     $Third=New-MadeUpName 3; $Second=New-MadeUpName 2 '-2'; $First=New-MadeUpName 1
     $Fourth=New-MadeUpName 4
     foreach($Folder in @($Fourth,$Third,$Second,$First)){
@@ -102,6 +102,9 @@ function Test-HistoryView {
         $ViewSort.SelectedIndex=1; $ViewList.Items[0].Selected=$true; $ViewList.Items[2].Selected=$true
         $CompareBtn.PerformClick()
         Assert-Test ($Captured.Arguments[2] -like "*$First*" -and $Captured.Arguments[3] -like "*$Third*") 'comparison runs older to newer when sorted oldest first'
+        Assert-Test ($Captured.Title -eq 'Resume Manager - Text Comparison (Public)' -and $Captured.Text -eq 'Made-up comparison' -and $Captured.Guidance -like 'Public variant: Older (*Newer (*') 'comparison passes the selected variant and unchanged diff with chronological guidance'
+        $VariantBox.SelectedItem='Private'; $CompareBtn.PerformClick()
+        Assert-Test ($Captured.Title -eq 'Resume Manager - Text Comparison (Private)' -and $Captured.Arguments[2] -like "*$First*$PrivateName" -and $Captured.Arguments[3] -like "*$Third*$PrivateName" -and $Captured.Guidance -like 'Private variant: Older (*Newer (*') 'private comparison remains same-variant and accurately labeled'
         $ViewReset.PerformClick(); $ViewList.SelectedItems.Clear(); $ViewSearch.Text='internship'; $ViewList.Items[0].Selected=$true
         $Typist=New-Object Windows.Forms.Timer; $Typist.Interval=100
         $Typist.Add_Tick({
@@ -129,6 +132,29 @@ function Test-HistoryView {
         }
     }finally{$script:OperationBusy=$WasBusy}
     Assert-Test ((Tree-Hashes $UpdatesDir) -eq $Before -and (Get-VersionNotes $Root).$Third -eq 'Renamed role') 'history view changes labels only, never archives'
+}
+function Test-ComparisonDialog {
+    $DiffText = "--- older`n+++ newer`n@@ -1 +1 @@`n-Removed synthetic line`n+Added synthetic line " + ('word ' * 30).TrimEnd()
+    $ExpectedText = $DiffText.Replace("`n","`r`n")
+    $Guidance = "Public variant: Older (Jan 1, 2031 - 1:00:00 AM) -> Newer (Mar 3, 2031 - 3:00:00 AM)`r`nBody text only, including tables. Not images, formatting, headers, or layout. Use PDF previews for visual comparison."
+    Inspect-Dialog {Show-ReadOnlyText $Form 'Resume Manager - Text Comparison (Public)' $DiffText $Guidance} {
+        param($Window,$All)
+        $Find={param([string]$Wanted) @($All | Where-Object {$_.AccessibleName -eq $Wanted})[0]}
+        $Summary=& $Find 'Comparison summary'
+        $Box=& $Find 'Resume Manager - Text Comparison (Public)'
+        $Wrap=& $Find 'Wrap long lines'
+        $CloseBtn=& $Find 'Close'
+        Assert-Test ($Window.Text -eq 'Resume Manager - Text Comparison (Public)' -and $Summary -and $Summary.Text -like '*Public variant*' -and $Summary.Text -like '*Older (*' -and $Summary.Text -like '*Newer (*' -and $Summary.Text -like '*Body text only*') 'comparison dialog shows variant, older/newer dates, and body-only caveat'
+        Assert-Test ($Box -is [Windows.Forms.TextBox] -and $Box.Multiline -and $Box.ReadOnly -and $Box.WordWrap -and $Box.ScrollBars -eq 'Vertical' -and $Box.Text -eq $ExpectedText) 'comparison dialog uses read-only multiline control wrapped by default with exact diff text'
+        Assert-Test ($Wrap -is [Windows.Forms.CheckBox] -and $Wrap.Checked -and $Wrap.AccessibleName -eq 'Wrap long lines') 'comparison dialog defaults to wrap enabled with accessible toggle'
+        $Wrap.Checked=$false
+        Assert-Test (-not $Box.WordWrap -and $Box.ScrollBars -eq 'Both' -and $Box.Text -eq $ExpectedText) 'turning wrap off enables horizontal scrolling without changing diff text'
+        $Wrap.Checked=$true
+        Assert-Test ($Box.WordWrap -and $Box.ScrollBars -eq 'Vertical') 'turning wrap back on restores vertical-only scrolling'
+        Assert-Test ($CloseBtn -is [Windows.Forms.Button] -and $CloseBtn.Text -eq '&Close' -and $Window.CancelButton -eq $CloseBtn) 'comparison dialog exposes Close button bound to Esc'
+        $Window.Size=$Window.MinimumSize; $Window.PerformLayout()
+        Assert-Test ($Box.Height -ge 80 -and $Summary.Width -le $Summary.Parent.ClientSize.Width -and $Summary.Height -ge $Summary.GetPreferredSize((New-Object Drawing.Size($Summary.Width,0))).Height -and $CloseBtn.Visible -and $Wrap.Visible) 'comparison remains readable and closable at minimum window size'
+    }
 }
 Test-HistoryFilter
 $Workflow=Join-Path $PSScriptRoot 'resume_update_workflow.ps1'
@@ -180,6 +206,7 @@ try{
     Inspect-Dialog {Show-ExportDialog $Form} {param($Window,$All) $Choices=@($All | Where-Object {$_ -is [Windows.Forms.ComboBox]});Assert-Test ($Choices[1].SelectedItem -eq 'Public' -and $Choices[2].SelectedItem -eq 'PDF') 'export defaults to public PDF'}
     Inspect-Dialog {Show-HistoryDialog $Form} {param($Window,$All) $List=@($All | Where-Object {$_ -is [Windows.Forms.ListView]})[0];Assert-Test ($List.MultiSelect -and $List.Columns[1].Text -eq 'Label') 'history supports labels and two-version comparison'}
     Test-HistoryView
+    Test-ComparisonDialog
     Assert-Test ((Tree-Hashes $UpdatesDir) -eq $ArchivesBefore -and (Tree-Hashes $CurrentDir) -eq $CurrentBefore -and (Get-FileHash $WebsitePublic).Hash -eq $WebsiteBefore) 'export, notes, comparison and cancellation never mutate documents'
     $Link=Join-Path $TestRoot 'Resume Test.lnk';Update-DesktopShortcut $Link;Update-DesktopShortcut $Link
     $Shell=New-Object -ComObject WScript.Shell;$Shortcut=$Shell.CreateShortcut($Link)
