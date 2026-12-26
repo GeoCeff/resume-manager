@@ -264,12 +264,16 @@ function Show-HistoryDialog($Owner) {
     $CompareButton.Add_Click({
         try{
             if($List.SelectedItems.Count -ne 2){throw 'Select two versions (hold Ctrl while clicking), then choose Public or Private.'}
-            $Name=if($Variant.SelectedItem -eq 'Private'){$PrivateName}else{$PublicName}
+            $SelectedVariant=if($Variant.SelectedItem -eq 'Private'){'Private'}else{'Public'}
+            $Name=if($SelectedVariant -eq 'Private'){$PrivateName}else{$PublicName}
             # Records stay newest first, so the comparison always runs older to newer whatever the sort order.
             $Chosen=@($List.SelectedItems | ForEach-Object {[string]$_.Tag})
-            $Paths=@($Records | Where-Object {$Chosen -contains $_.Path} | ForEach-Object {Join-Path $_.Path $Name})
+            $SelectedRecords=@($Records | Where-Object {$Chosen -contains $_.Path})
+            $NewerRecord=$SelectedRecords[0]; $OlderRecord=$SelectedRecords[1]
+            $Paths=@($NewerRecord,$OlderRecord | ForEach-Object {Join-Path $_.Path $Name})
             $Text=((Invoke-ResumePython $PythonExe @($VariantScript,'--compare-text',$Paths[1],$Paths[0])) -join "`n") | ConvertFrom-Json
-            Show-ReadOnlyText $Dialog 'Resume Manager - Text Comparison' ('Body text only, including tables. Not images, formatting, headers, or layout. Use PDF previews for visual comparison.' + "`r`n`r`n" + $Text)
+            $Guidance=("$SelectedVariant variant: Older ($($OlderRecord.Date)) -> Newer ($($NewerRecord.Date))" + "`r`n" + 'Body text only, including tables. Not images, formatting, headers, or layout. Use PDF previews for visual comparison.')
+            Show-ReadOnlyText $Dialog "Resume Manager - Text Comparison ($SelectedVariant)" $Text $Guidance
         }catch{$Message.Text=$_.Exception.Message}
     })
     try {[void]$Dialog.ShowDialog($Owner)}finally{$Dialog.Dispose()}
@@ -285,10 +289,36 @@ function Show-TextEntry($Owner,[string]$Title,[string]$Prompt,[string]$Initial='
     try{if($Dialog.ShowDialog($Owner) -eq 'OK'){return $Input.Text.Trim()};return $null}finally{$Dialog.Dispose()}
 }
 
-function Show-ReadOnlyText($Owner,[string]$Title,[string]$Text) {
-    $Dialog=New-Object Windows.Forms.Form; $Dialog.Text=$Title; $Dialog.Size=New-Object Drawing.Size(820,540); $Dialog.MinimumSize=New-Object Drawing.Size(620,360); $Dialog.StartPosition='CenterParent'
-    $Input=New-Object Windows.Forms.TextBox; $Input.Multiline=$true; $Input.ReadOnly=$true; $Input.ScrollBars='Both'; $Input.WordWrap=$false; $Input.Dock='Fill'; $Input.Font=New-Object Drawing.Font('Consolas',10); $Input.Text=$Text.Replace("`n","`r`n").Replace("`r`r","`r"); $Input.AccessibleName=$Title
-    $Dialog.Controls.Add($Input); try{[void]$Dialog.ShowDialog($Owner)}finally{$Dialog.Dispose()}
+function Show-ReadOnlyText($Owner,[string]$Title,[string]$Text,[string]$Guidance='') {
+    $Dialog=New-Object Windows.Forms.Form; $Dialog.Text=$Title; $Dialog.Size=New-Object Drawing.Size(820,560); $Dialog.MinimumSize=New-Object Drawing.Size(620,380); $Dialog.StartPosition='CenterParent'; $Dialog.AutoScaleMode='Font'; $Dialog.KeyPreview=$true
+    $Dialog.Font=if($Owner -and $Owner.Font){$Owner.Font}else{New-Object Drawing.Font('Segoe UI',9)}
+    $Layout=New-Object Windows.Forms.TableLayoutPanel; $Layout.Dock='Fill'; $Layout.Padding=New-Object Windows.Forms.Padding(14); $Layout.ColumnCount=1; $Layout.RowCount=3
+    [void]$Layout.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle('Percent',100)))
+    [void]$Layout.RowStyles.Add((New-Object Windows.Forms.RowStyle('AutoSize')))
+    [void]$Layout.RowStyles.Add((New-Object Windows.Forms.RowStyle('Percent',100)))
+    [void]$Layout.RowStyles.Add((New-Object Windows.Forms.RowStyle('AutoSize')))
+    $Dialog.Controls.Add($Layout)
+    if($Guidance){
+        $Summary=New-UiLabel $Guidance; $Summary.Dock='Fill'; $Summary.Margin=New-Object Windows.Forms.Padding(0,0,0,8); $Summary.AccessibleName='Comparison summary'
+        $Layout.Controls.Add($Summary,0,0)
+        $Summary.MaximumSize=New-Object Drawing.Size([Math]::Max(100,($Layout.ClientSize.Width-$Layout.Padding.Horizontal)),0)
+        $Layout.Add_SizeChanged({$Summary.MaximumSize=New-Object Drawing.Size([Math]::Max(100,($Layout.ClientSize.Width-$Layout.Padding.Horizontal)),0)})
+    }
+    $TextView=New-Object Windows.Forms.TextBox; $TextView.Multiline=$true; $TextView.ReadOnly=$true; $TextView.AcceptsReturn=$true; $TextView.WordWrap=$true; $TextView.ScrollBars='Vertical'; $TextView.Dock='Fill'; $TextView.Font=New-Object Drawing.Font('Consolas',10)
+    $TextView.Text=$Text.Replace("`r`n","`n").Replace("`r","`n").Replace("`n","`r`n"); $TextView.AccessibleName=$Title; $TextView.AccessibleDescription='Read-only comparison text. Toggle Wrap long lines to switch between wrapped text and horizontal scrolling.'
+    $Layout.Controls.Add($TextView,0,1)
+    $Footer=New-Object Windows.Forms.TableLayoutPanel; $Footer.AutoSize=$true; $Footer.Dock='Fill'; $Footer.Margin=New-Object Windows.Forms.Padding(0,8,0,0); $Footer.ColumnCount=2; $Footer.RowCount=1
+    [void]$Footer.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle('Percent',100)))
+    [void]$Footer.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle('AutoSize')))
+    $Wrap=New-Object Windows.Forms.CheckBox; $Wrap.Text='&Wrap long lines'; $Wrap.Checked=$true; $Wrap.AutoSize=$true; $Wrap.Anchor='Left'; $Wrap.AccessibleName='Wrap long lines'; $Wrap.AccessibleDescription='When checked, long lines wrap to fit the window. Uncheck to scroll horizontally.'
+    $Wrap.Add_CheckedChanged({
+        $TextView.WordWrap=$Wrap.Checked
+        $TextView.ScrollBars=if($Wrap.Checked){'Vertical'}else{'Both'}
+    })
+    $Close=New-UiButton '&Close'; $Close.DialogResult='Cancel'; $Close.Anchor='Right'; $Dialog.CancelButton=$Close
+    $Footer.Controls.Add($Wrap,0,0); $Footer.Controls.Add($Close,1,0); $Layout.Controls.Add($Footer,0,2)
+    $Dialog.Add_Shown({$TextView.SelectionStart=0; $TextView.SelectionLength=0; [void]$TextView.Focus()})
+    try{[void]$Dialog.ShowDialog($Owner)}finally{$Dialog.Dispose()}
 }
 
 function Get-VersionNotes([string]$DataRoot) {

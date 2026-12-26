@@ -61,7 +61,7 @@ Public PDF is the default. Export copies a validated saved version; it does not 
 | Paired resumes | The saved content is shared; configured private/public contact lines remain separate. |
 | Dated history | Four files per complete archive; timestamp collisions get unique folders. Old archives are never overwritten or deleted. |
 | Formatting preservation | Package contents stay intact except the contact paragraph and its exclusively used relationships. Unsupported contact markup fails safely. |
-| History tools | Local labels, same-variant body-text comparison, saved PDF previews, and restore as a **new** version. |
+| History tools | Local labels, read-only same-variant body-text comparison (with variant/date header and word-wrap toggle), saved PDF previews, and restore as a **new** version. |
 | Recovery | Settings backups and retained changed working copies; failures report exact errors instead of discarding the source. |
 | Optional profiles | Separate General, Developer, or other resumes, each with its own settings and history. |
 | Desktop convenience | About / Help can create or update a shortcut and generate a synthetic example resume. |
