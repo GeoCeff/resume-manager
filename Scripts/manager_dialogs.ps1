@@ -289,24 +289,51 @@ function Show-TextEntry($Owner,[string]$Title,[string]$Prompt,[string]$Initial='
     try{if($Dialog.ShowDialog($Owner) -eq 'OK'){return $Input.Text.Trim()};return $null}finally{$Dialog.Dispose()}
 }
 
+function Test-ComparisonText([string]$Text) {
+    # True for the unified diff (or the unchanged notice) produced by --compare-text; other read-only text gets no change navigation.
+    return $Text.Trim() -eq 'No body text changes.' -or $Text -match '(?m)^--- .*\r?\n\+\+\+ ' -or $Text -match '(?m)^@@ '
+}
+
+function Get-ComparisonChanges([string]$Text) {
+    # Pure view over diff text: a change is a run of adjacent added/removed lines. Start/Length are offsets into the CRLF text shown in the box.
+    $Lines=($Text.Replace("`r`n","`n").Replace("`r","`n").Replace("`n","`r`n")) -split "`r`n"
+    $Skip=if($Lines.Count -ge 2 -and $Lines[0].StartsWith('--- ') -and $Lines[1].StartsWith('+++ ')){2}else{0}
+    $Changes=@(); $Offset=0; $Begin=-1; $End=0
+    for($Index=0;$Index -lt $Lines.Count;$Index++){
+        $Line=$Lines[$Index]
+        if($Index -ge $Skip -and $Line.Length -gt 0 -and ($Line[0] -eq '+' -or $Line[0] -eq '-')){
+            if($Begin -lt 0){$Begin=$Offset}
+            $End=$Offset+$Line.Length
+        }elseif($Begin -ge 0){
+            $Changes+=[pscustomobject]@{Start=$Begin;Length=$End-$Begin}; $Begin=-1
+        }
+        $Offset+=$Line.Length+2
+    }
+    if($Begin -ge 0){$Changes+=[pscustomobject]@{Start=$Begin;Length=$End-$Begin}}
+    return $Changes
+}
+
 function Show-ReadOnlyText($Owner,[string]$Title,[string]$Text,[string]$Guidance='') {
     $Dialog=New-Object Windows.Forms.Form; $Dialog.Text=$Title; $Dialog.Size=New-Object Drawing.Size(820,560); $Dialog.MinimumSize=New-Object Drawing.Size(620,380); $Dialog.StartPosition='CenterParent'; $Dialog.AutoScaleMode='Font'; $Dialog.KeyPreview=$true
     $Dialog.Font=if($Owner -and $Owner.Font){$Owner.Font}else{New-Object Drawing.Font('Segoe UI',9)}
-    $Layout=New-Object Windows.Forms.TableLayoutPanel; $Layout.Dock='Fill'; $Layout.Padding=New-Object Windows.Forms.Padding(14); $Layout.ColumnCount=1; $Layout.RowCount=3
+    $Layout=New-Object Windows.Forms.TableLayoutPanel; $Layout.Dock='Fill'; $Layout.Padding=New-Object Windows.Forms.Padding(14); $Layout.ColumnCount=1; $Layout.RowCount=4
     [void]$Layout.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle('Percent',100)))
     [void]$Layout.RowStyles.Add((New-Object Windows.Forms.RowStyle('AutoSize')))
     [void]$Layout.RowStyles.Add((New-Object Windows.Forms.RowStyle('Percent',100)))
     [void]$Layout.RowStyles.Add((New-Object Windows.Forms.RowStyle('AutoSize')))
     $Dialog.Controls.Add($Layout)
+    # Rows: summary, change navigation (empty unless this is a comparison), text, footer.
+    $Layout.RowStyles.Clear()
+    foreach($Style in @((New-Object Windows.Forms.RowStyle('AutoSize')),(New-Object Windows.Forms.RowStyle('AutoSize')),(New-Object Windows.Forms.RowStyle('Percent',100)),(New-Object Windows.Forms.RowStyle('AutoSize')))){[void]$Layout.RowStyles.Add($Style)}
     if($Guidance){
         $Summary=New-UiLabel $Guidance; $Summary.Dock='Fill'; $Summary.Margin=New-Object Windows.Forms.Padding(0,0,0,8); $Summary.AccessibleName='Comparison summary'
         $Layout.Controls.Add($Summary,0,0)
         $Summary.MaximumSize=New-Object Drawing.Size([Math]::Max(100,($Layout.ClientSize.Width-$Layout.Padding.Horizontal)),0)
         $Layout.Add_SizeChanged({$Summary.MaximumSize=New-Object Drawing.Size([Math]::Max(100,($Layout.ClientSize.Width-$Layout.Padding.Horizontal)),0)})
     }
-    $TextView=New-Object Windows.Forms.TextBox; $TextView.Multiline=$true; $TextView.ReadOnly=$true; $TextView.AcceptsReturn=$true; $TextView.WordWrap=$true; $TextView.ScrollBars='Vertical'; $TextView.Dock='Fill'; $TextView.Font=New-Object Drawing.Font('Consolas',10)
-    $TextView.Text=$Text.Replace("`r`n","`n").Replace("`r","`n").Replace("`n","`r`n"); $TextView.AccessibleName=$Title; $TextView.AccessibleDescription='Read-only comparison text. Toggle Wrap long lines to switch between wrapped text and horizontal scrolling.'
-    $Layout.Controls.Add($TextView,0,1)
+    $TextView=New-Object Windows.Forms.TextBox; $TextView.Multiline=$true; $TextView.ReadOnly=$true; $TextView.AcceptsReturn=$true; $TextView.WordWrap=$true; $TextView.ScrollBars='Vertical'; $TextView.Dock='Fill'; $TextView.Font=New-Object Drawing.Font('Consolas',10); $TextView.HideSelection=$false
+    $TextView.Text=$Text.Replace("`r`n","`n").Replace("`r","`n").Replace("`n","`r`n"); $TextView.AccessibleName=$Title; $TextView.AccessibleDescription='Read-only comparison text. Use Next change and Previous change, or F3 and Shift+F3, to jump between changed segments. Toggle Wrap long lines to switch between wrapped text and horizontal scrolling.'
+    $Layout.Controls.Add($TextView,0,2)
     $Footer=New-Object Windows.Forms.TableLayoutPanel; $Footer.AutoSize=$true; $Footer.Dock='Fill'; $Footer.Margin=New-Object Windows.Forms.Padding(0,8,0,0); $Footer.ColumnCount=2; $Footer.RowCount=1
     [void]$Footer.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle('Percent',100)))
     [void]$Footer.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle('AutoSize')))
@@ -314,9 +341,38 @@ function Show-ReadOnlyText($Owner,[string]$Title,[string]$Text,[string]$Guidance
     $Wrap.Add_CheckedChanged({
         $TextView.WordWrap=$Wrap.Checked
         $TextView.ScrollBars=if($Wrap.Checked){'Vertical'}else{'Both'}
+        if($Nav.Index -ge 0){& $Show $Nav.Index}
     })
     $Close=New-UiButton '&Close'; $Close.DialogResult='Cancel'; $Close.Anchor='Right'; $Dialog.CancelButton=$Close
-    $Footer.Controls.Add($Wrap,0,0); $Footer.Controls.Add($Close,1,0); $Layout.Controls.Add($Footer,0,2)
+    $Footer.Controls.Add($Wrap,0,0); $Footer.Controls.Add($Close,1,0); $Layout.Controls.Add($Footer,0,3)
+    # Change navigation only selects text in the read-only box; it never edits the text, files, or settings.
+    $Nav=@{Index=-1}; $IsComparison=($Title -like 'Resume Manager - Text Comparison*') -and (Test-ComparisonText $Text)
+    $Changes=@(); if($IsComparison){$Changes=@(Get-ComparisonChanges $Text)}
+    $Show={
+        param([int]$Index,[bool]$Wrapped=$false)
+        $Nav.Index=$Index; $Change=$Changes[$Index]
+        $TextView.Select($Change.Start,0); $TextView.ScrollToCaret(); $TextView.Select($Change.Start,$Change.Length)
+        $Position.Text='Change '+($Index+1)+' of '+$Changes.Count+$(if($Wrapped){' (wrapped around)'}else{''})
+    }
+    $Step={
+        param([int]$Direction)
+        $Total=$Changes.Count; if(-not $Total){return}
+        $Target=if($Nav.Index -lt 0){if($Direction -gt 0){0}else{$Total-1}}else{($Nav.Index+$Direction+$Total)%$Total}
+        & $Show $Target ($Nav.Index -ge 0 -and $Total -gt 1 -and (($Direction -gt 0 -and $Target -eq 0) -or ($Direction -lt 0 -and $Target -eq $Total-1)))
+    }
+    if($IsComparison){
+        $NavRow=New-Object Windows.Forms.FlowLayoutPanel; $NavRow.AutoSize=$true; $NavRow.Dock='Fill'; $NavRow.Margin=New-Object Windows.Forms.Padding(0,0,0,8)
+        $Previous=New-UiButton '&Previous change'; $Next=New-UiButton '&Next change'; $Position=New-UiLabel ''; $Position.AccessibleName='Change position'
+        $Previous.AccessibleDescription='Select the previous changed segment. Shortcut: Shift+F3.'; $Next.AccessibleDescription='Select the next changed segment. Shortcut: F3.'
+        $Previous.Enabled=$Changes.Count -gt 0; $Next.Enabled=$Changes.Count -gt 0
+        $Position.Text=if(-not $Changes.Count){'No changes: the body text is identical.'}elseif($Changes.Count -eq 1){'1 change. F3 selects it.'}else{[string]$Changes.Count+' changes. F3 next, Shift+F3 previous.'}
+        $NavRow.Controls.AddRange(@($Previous,$Next,$Position)); $Layout.Controls.Add($NavRow,0,1)
+        $Previous.Add_Click({& $Step -1}); $Next.Add_Click({& $Step 1})
+        $Dialog.Add_KeyDown({
+            param($Sender,$KeyArgs)
+            if($KeyArgs.KeyCode -eq 'F3'){$Direction=if($KeyArgs.Shift){-1}else{1}; & $Step $Direction; $KeyArgs.SuppressKeyPress=$true; $KeyArgs.Handled=$true}
+        })
+    }
     $Dialog.Add_Shown({$TextView.SelectionStart=0; $TextView.SelectionLength=0; [void]$TextView.Focus()})
     try{[void]$Dialog.ShowDialog($Owner)}finally{$Dialog.Dispose()}
 }

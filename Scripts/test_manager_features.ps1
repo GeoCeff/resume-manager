@@ -1,6 +1,58 @@
-param([string]$PythonExe='python.exe',[string]$OutputDirectory='')
+param([string]$PythonExe='python.exe',[string]$OutputDirectory='',[switch]$ComparisonOnly)
 $ErrorActionPreference='Stop'
 . (Join-Path $PSScriptRoot 'manager_dialogs.ps1')
+function Test-ComparisonNavigation {
+function Assert-Test([bool]$Condition,[string]$Message){if(-not $Condition){throw "FAIL: $Message"};Write-Output "PASS: $Message"}
+function All-Controls($Parent){foreach($Child in $Parent.Controls){$Child;All-Controls $Child}}
+$Text="--- older`n+++ newer`n@@ -1,3 +1,3 @@`n-Old example`n+New example`n Context`n-Second old`n+Second new"
+$Normalized=$Text.Replace("`n","`r`n")
+$Changes=@(Get-ComparisonChanges $Text)
+Assert-Test ((Test-ComparisonText $Text) -and $Changes.Count -eq 2) 'unified diff detects two hunks'
+Assert-Test ($Normalized.Substring($Changes[0].Start,$Changes[0].Length) -eq "-Old example`r`n+New example") 'first selection excludes headers and context'
+Assert-Test ($Normalized.Substring($Changes[1].Start,$Changes[1].Length) -eq "-Second old`r`n+Second new") 'last change selected exactly'
+Assert-Test ((Test-ComparisonText 'No body text changes.') -and @(Get-ComparisonChanges 'No body text changes.').Count -eq 0) 'unchanged body has no segments'
+function Test-Dialog([string]$Title,[string]$Body,[scriptblock]$Check){
+    $Result=@{Done=$false;Error=''}; $Timer=New-Object Windows.Forms.Timer; $Timer.Interval=150
+    $Timer.Add_Tick({
+        $Win=@([Windows.Forms.Application]::OpenForms|Where-Object {$_.Text -eq $Title})|Select-Object -Last 1
+        if(-not $Win -or $Result.Done){return}
+        $Result.Done=$true
+        try{& $Check $Win @(All-Controls $Win)}catch{$Result.Error=$_.Exception.Message}finally{$Win.Close()}
+    })
+    $Timer.Start()
+    try{Show-ReadOnlyText $null $Title $Body 'Synthetic example, no personal documents.'}
+    finally{$Timer.Stop();$Timer.Dispose()}
+    if(-not $Result.Done){throw "Dialog not inspected: $Title"}
+    if($Result.Error){throw $Result.Error}
+}
+Test-Dialog 'Resume Manager - Text Comparison (Public)' $Text {
+    param($Win,$All)
+    $Box=@($All|Where-Object {$_ -is [Windows.Forms.TextBox]})[0]
+    $Next=@($All|Where-Object {$_.AccessibleName -eq 'Next change'})[0]
+    $Previous=@($All|Where-Object {$_.AccessibleName -eq 'Previous change'})[0]
+    $Pos=@($All|Where-Object {$_.AccessibleName -eq 'Change position'})[0]
+    $Wrap=@($All|Where-Object {$_.AccessibleName -eq 'Wrap long lines'})[0]
+    Assert-Test ($Box.ReadOnly -and $Next.Enabled -and $Previous.Enabled) 'read-only diff provides two navigation controls'
+    $Next.PerformClick(); Assert-Test ($Box.SelectedText -match 'Old example' -and $Pos.Text -eq 'Change 1 of 2') 'next selects first change'
+    $Next.PerformClick(); Assert-Test ($Box.SelectedText -match 'Second old' -and $Pos.Text -eq 'Change 2 of 2') 'next selects second change'
+    $Wrap.Checked=$false; Assert-Test ($Box.SelectedText -match 'Second old') 'wrap change preserves selected hunk'
+    $Next.PerformClick(); Assert-Test ($Pos.Text -match 'Change 1 of 2.*wrapped') 'next wraps'
+    $Previous.PerformClick(); Assert-Test ($Pos.Text -match 'Change 2 of 2.*wrapped') 'previous wraps'
+    Assert-Test ($Box.Text -eq $Normalized) 'navigation leaves exact comparison text unchanged'
+}
+Test-Dialog 'Resume Manager - Text Comparison (Private)' 'No body text changes.' {
+    param($Win,$All)
+    $Next=@($All|Where-Object {$_.AccessibleName -eq 'Next change'})[0]
+    Assert-Test ($null -ne $Next -and -not $Next.Enabled) 'unchanged comparison disables navigation'
+}
+Test-Dialog 'Resume Manager - Synthetic general text' $Text {
+    param($Win,$All)
+    Assert-Test (@($All|Where-Object {$_.AccessibleName -eq 'Next change'}).Count -eq 0) 'other read-only dialogs do not gain comparison controls'
+}
+Write-Output 'All synthetic comparison navigation tests passed.'
+}
+Test-ComparisonNavigation
+if($ComparisonOnly){return}
 $PythonExe=Test-Prerequisites $PythonExe
 if(-not $OutputDirectory){$OutputDirectory=$env:TEMP}
 $TestRoot=Join-Path $OutputDirectory ('resume-features-'+[guid]::NewGuid().ToString('N')+' '+[char]0xE9)
